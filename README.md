@@ -157,6 +157,8 @@ These may come later. None of them is promised, and the order follows the feedba
    ```
    The result is `build/Dolphin-<version>-mac.<revision>-macOS-arm64.dmg` with a `.sha256` file next to it.
 4. **Test:** if a Craft tree exists at `~/CraftRoot`, the F4 terminal starts in `/` and does not follow navigation. Rename the tree (for example to `~/CraftRoot.off`) while testing, and rename it back before the next build, because Craft hardcodes its path.
+5. **Faster rebuilds (optional):** `scripts/quickbuild.sh` rebuilds only what changed in Craft's existing Dolphin build directory and swaps Dolphin's own binaries and this repository's plugins into the app from the last full build. It skips Craft's packaging and the DMG, so a change to one source file takes about half a minute instead of about seven minutes. The result is `build/quick/Dolphin.app`, marked as a test build; `--install` also replaces `/Applications/Dolphin.app`. Releases always come from `scripts/build.sh`.
+6. **ccache (optional):** `craft ccache` installs ccache, and `UseCCache = True` in `~/CraftRoot/etc/CraftSettings.ini` makes Craft compile through it. Full builds then reuse the object files of unchanged sources, which shortens the compile step of about two minutes. Aleks Krasowski suggested this.
 
 ### macOS-specific extensions and replacements
 
@@ -211,6 +213,7 @@ Contributions from others:
 
 - `MAC_REVISION`: the revision of this build on top of the Dolphin version.
 - `scripts/build.sh`: the end-to-end build after the Craft bootstrap.
+- `scripts/quickbuild.sh`: fast test builds on top of the last full build (incremental compile, binaries swapped into the app, no DMG).
 - `scripts/postprocess.sh`: turns Craft's DMG into the shareable DMG (kioworker, Info.plist, Quick Look plugin, search worker, ripgrep, signing, ULMO).
 - `patches/craft-blueprint-dolphin.patch`: adds Konsole as a runtime dependency to Craft's Dolphin blueprint and registers the source patch.
 - `patches/dolphin-macos.patch`: changes to the Dolphin sources (information panel without Baloo, text previews by default, early color scheme, reload after batch rename, new windows and the Dock menu, touch gestures, accessibility checks, copy and paste in the terminal, help texts, the About dialog for this build).
