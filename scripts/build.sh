@@ -79,3 +79,11 @@ rm -f "$OUT" "$OUT.sha256"
     "$REPO/filenamesearch-worker/kio-filenamesearch-grep" \
     "$RG_DIR/$RG_NAME" \
     "$OUT" "$VERSION" "$REVISION"
+
+# macOS registers every app bundle it sees with LaunchServices. Craft's intermediate dolphin.app
+# copies share the bundle identifier org.kde.dolphin with the installed app, which confused the
+# privacy prompts (they showed the name of another copy). Unregister them again.
+LSREGISTER=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
+find "$CRAFT_ROOT" -maxdepth 8 -type d -iname 'dolphin.app' -prune 2>/dev/null | while read -r bundle; do
+    "$LSREGISTER" -u "$bundle" 2>/dev/null || true
+done
