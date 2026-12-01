@@ -81,6 +81,10 @@ The search bar (Cmd+F) finds files and folders by name by going through the fold
 
 *Settings › Window Color Scheme* offers Breeze, Breeze Dark and Breeze Classic. The chosen scheme is remembered and applied completely when Dolphin starts, including the alternating rows of the details view.
 
+### Hidden files
+
+Cmd+Shift+. shows and hides hidden files, as in Finder, and Option+. does the same. On Linux the shortcut is Ctrl+H, which would become Cmd+H on the Mac, and macOS keeps Cmd+H for *Hide Dolphin*.
+
 ### Windows and the Dock
 
 Right-click the Dock icon and choose *New Window* to open another Dolphin window. *File › New Window* and *Open in New Window* open their windows in the same app as well, so all windows share one Dock icon. Files can be dragged between Dolphin and Finder in both directions; when you drop files into Dolphin, it asks whether to copy, move or link them.
