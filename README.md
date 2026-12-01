@@ -6,7 +6,7 @@
 
 **An unofficial build of KDE's file manager for Apple Silicon Macs.**
 
-[![Version 26.08.3-mac.10](https://img.shields.io/badge/version-26.08.3--mac.10-1d99f3)](https://github.com/sebastian-lapuschkin-sideprojects/dolphin-on-mac/releases/latest) [![Based on Dolphin 26.08.3](https://img.shields.io/badge/based%20on-Dolphin%2026.08.3-1d99f3)](https://apps.kde.org/dolphin/)
+[![Version 26.08.3-mac.11](https://img.shields.io/badge/version-26.08.3--mac.11-1d99f3)](https://github.com/sebastian-lapuschkin-sideprojects/dolphin-on-mac/releases/latest) [![Based on Dolphin 26.08.3](https://img.shields.io/badge/based%20on-Dolphin%2026.08.3-1d99f3)](https://apps.kde.org/dolphin/)
 [![macOS, Apple silicon](https://img.shields.io/badge/macOS%2014.4%2B-Apple%20silicon-black)](#install)
 [![Licence: GPL 3.0 or later](https://img.shields.io/badge/licence-GPL%203.0%2B-green)](LICENSE)
 ![Status: work in progress](https://img.shields.io/badge/status-work%20in%20progress-orange)
