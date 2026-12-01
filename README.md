@@ -6,7 +6,7 @@
 
 **An unofficial build of KDE's file manager for Apple Silicon Macs.**
 
-[![Version 26.08.3-mac.11](https://img.shields.io/badge/version-26.08.3--mac.11-1d99f3)](https://github.com/sebastian-lapuschkin-sideprojects/dolphin-on-mac/releases/latest) [![Based on Dolphin 26.08.3](https://img.shields.io/badge/based%20on-Dolphin%2026.08.3-1d99f3)](https://apps.kde.org/dolphin/)
+[![Version 26.08.3-mac.011](https://img.shields.io/badge/version-26.08.3--mac.011-1d99f3)](https://github.com/sebastian-lapuschkin-sideprojects/dolphin-on-mac/releases/latest) [![Based on Dolphin 26.08.3](https://img.shields.io/badge/based%20on-Dolphin%2026.08.3-1d99f3)](https://apps.kde.org/dolphin/)
 [![macOS, Apple silicon](https://img.shields.io/badge/macOS%2014.4%2B-Apple%20silicon-black)](#install)
 [![Licence: GPL 3.0 or later](https://img.shields.io/badge/licence-GPL%203.0%2B-green)](LICENSE)
 ![Status: work in progress](https://img.shields.io/badge/status-work%20in%20progress-orange)
@@ -103,7 +103,7 @@ Move to Trash (Cmd+Backspace, as in Finder) works, but KDE keeps its own trash i
 
 ### About this build
 
-*Help › About Dolphin for macOS* describes this build: its version, the macOS-specific extensions and where to report problems. *About Dolphin* shows the release version of this build, for example `26.08.3-mac.7`, and *Help › Report Bug* leads to this project's issues instead of KDE's bug tracker, which does not cover this build. *About KDE* is unchanged.
+*Help › About Dolphin for macOS* describes this build: its version, the macOS-specific extensions and where to report problems. *About Dolphin* shows the release version of this build, for example `26.08.3-mac.012`, and *Help › Report Bug* leads to this project's issues instead of KDE's bug tracker, which does not cover this build. *About KDE* is unchanged.
 
 ## What's missing
 
@@ -205,7 +205,7 @@ Contributions from others:
 - **Plugin location `Contents/MacOS/kf6/thumbcreator`.** KIO assigns each MIME type to the first plugin it finds, and this folder is searched before `Contents/PlugIns`. That lets the Quick Look plugin win over `opendocumentthumbnail` for Microsoft Office files, because that plugin only reads embedded thumbnails, which most Office files lack. 3MF is left to `opendocumentthumbnail`, because Quick Look has no 3MF thumbnails.
 - **Signing.** The bundle is signed ad hoc after post-processing. A Developer ID and notarization would remove the Gatekeeper step but require a paid Apple developer account.
 - **Compression.** The DMG uses ULMO (LZMA), which is about 20 % smaller than the default UDZO.
-- **Version numbers.** This build forks a given Dolphin release and adds to it, so a release is numbered as the Dolphin version plus a revision of this build, for example `26.08.3-mac.1`. The revision is kept in `MAC_REVISION`, counts up with every macOS build of the same Dolphin version and starts again at 1 with a new one. Inside the bundle, the short version is the Dolphin version (`26.08.3`) and the build version adds the revision (`26.08.3.1`). Each release also carries the DMG as `Dolphin-macOS-arm64.dmg`, so the download link stays the same.
+- **Version numbers.** This build forks a given Dolphin release and adds to it, so a release is numbered as the Dolphin version plus a revision of this build with three digits, for example `26.08.3-mac.012`. The revision is kept in `MAC_REVISION`, counts up with every macOS build of the same Dolphin version and starts again at 1 with a new one. The three digits keep the releases in order on GitHub, which sorts release tags alphabetically; the releases up to `mac.011` were renamed accordingly, and the apps built before show their version without the leading zeros (for example `26.08.3-mac.11`). Inside the bundle, the short version is the Dolphin version (`26.08.3`) and the build version adds the revision without leading zeros (`26.08.3.12`). Each release also carries the DMG as `Dolphin-macOS-arm64.dmg`, so the download link stays the same.
 
 ### Repository layout
 

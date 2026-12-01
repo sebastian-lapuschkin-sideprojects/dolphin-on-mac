@@ -9,7 +9,7 @@
 # Usage: postprocess.sh <craft.dmg> <quicklookthumbnail.so> <kio_filenamesearch.so> \
 #                       <kio-filenamesearch-grep> <ripgrep-release-dir> <output.dmg> \
 #                       <dolphin-version> <mac-revision>
-#        e.g. ... 26.08.3 1   ->  release version 26.08.3-mac.1, bundle version 26.08.3.1
+#        e.g. ... 26.08.3 12  ->  release version 26.08.3-mac.012, bundle version 26.08.3.12
 set -euo pipefail
 
 CRAFT_DMG="$1"
@@ -20,7 +20,7 @@ RG_RELEASE="$5"
 OUT_DMG="$6"
 VERSION="$7"
 REVISION="$8"
-RELEASE="$VERSION-mac.$REVISION"
+RELEASE="$VERSION-mac.$(printf '%03d' "$REVISION")"   # three digits, see build.sh
 
 [ -e "$OUT_DMG" ] && { echo "Refusing to overwrite existing $OUT_DMG" >&2; exit 1; }
 

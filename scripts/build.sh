@@ -68,10 +68,11 @@ fi
 rm -rf "$RG_DIR/$RG_NAME"
 tar -xzf "$RG_DIR/$RG_NAME.tar.gz" -C "$RG_DIR"
 
-# Release version = Dolphin version + our own revision (MAC_REVISION), e.g. 26.08.3-mac.1.
+# Release version = Dolphin version + our own revision (MAC_REVISION) with three digits, e.g.
+# 26.08.3-mac.012; GitHub sorts release tags alphabetically, so the digits keep them in order.
 # Reset MAC_REVISION to 1 when moving to a new Dolphin version.
 REVISION="$(tr -d '[:space:]' < "$REPO/MAC_REVISION")"
-OUT="$REPO/build/Dolphin-$VERSION-mac.$REVISION-macOS-arm64.dmg"
+OUT="$REPO/build/Dolphin-$VERSION-mac.$(printf '%03d' "$REVISION")-macOS-arm64.dmg"
 rm -f "$OUT" "$OUT.sha256"
 "$REPO/scripts/postprocess.sh" "$CRAFT_DMG" \
     "$REPO/build/quicklook/bin/kf6/thumbcreator/quicklookthumbnail.so" \
