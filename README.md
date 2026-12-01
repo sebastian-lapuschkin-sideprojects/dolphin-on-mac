@@ -179,6 +179,10 @@ Claude, Anthropic's AI assistant, implemented the following custom extensions an
 - **Konsole bundling** (`patches/craft-blueprint-dolphin.patch`): Konsole is added as a runtime dependency, so the F4 terminal works.
 - **Bundle fixes** (`scripts/postprocess.sh`): the kioworker location, the Info.plist metadata, the ad-hoc signature and the DMG packaging.
 
+Contributions from others:
+
+- **Finder's shortcut for hidden files** (`patches/dolphin-macos.patch`): Cmd+Shift+. and Option+. show and hide hidden files, contributed by Aleks Krasowski in [pull request #1](https://github.com/sebastian-lapuschkin-sideprojects/dolphin-on-mac/pull/1).
+
 ### Choices and why
 
 - **KDE Craft as the build system.** Craft is KDE's official cross-platform build tool, and KDE publishes a macOS arm64 binary cache for it. Only Dolphin, Konsole and a few Qt modules are compiled locally, so a build takes minutes instead of hours. The KDE Homebrew tap stops at Dolphin 23.08 on KF5, and MacPorts has no KF6.
