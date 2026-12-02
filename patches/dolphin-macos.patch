@@ -1013,7 +1013,7 @@ index 0000000..74ded27
 +
 +#endif
 diff --git a/src/main.cpp b/src/main.cpp
-index 3c89f98..6236f95 100644
+index 3c89f98..ee10a8e 100644
 --- a/src/main.cpp
 +++ b/src/main.cpp
 @@ -19,6 +19,9 @@
@@ -1039,7 +1039,53 @@ index 3c89f98..6236f95 100644
  #include <QCommandLineParser>
  #include <QDBusConnection>
  #include <QDBusConnectionInterface>
-@@ -90,6 +97,31 @@ int main(int argc, char **argv)
+@@ -50,6 +57,45 @@
+ 
+ constexpr auto dolphinTranslationDomain{"dolphin"};
+ 
++#ifdef Q_OS_MACOS
++#include <QTranslator>
++
++namespace
++{
++/**
++ * dolphin-on-mac: Qt titles the application menu's preferences entry "Preferences...". Since
++ * macOS 13 the entry is called "Settings…", and macOS renames it when the app is started from the
++ * Dock or Finder, until Qt sets its own title again. This translator gives Qt the macOS title, so
++ * the entry is always "Settings…". It only answers for that one string and only for English; for
++ * every other text and language it returns nothing, so the other translators decide.
++ */
++class MacApplicationMenuTranslator : public QTranslator
++{
++public:
++    using QTranslator::QTranslator;
++
++    bool isEmpty() const override
++    {
++        return false;
++    }
++
++    QString translate(const char *context, const char *sourceText, const char *disambiguation, int n) const override
++    {
++        Q_UNUSED(disambiguation)
++        Q_UNUSED(n)
++        if (qstrcmp(sourceText, "Preferences...") != 0 || (qstrcmp(context, "MAC_APPLICATION_MENU") != 0 && qstrcmp(context, "QMenuBar") != 0)) {
++            return QString();
++        }
++        const QStringList languages = KLocalizedString::languages();
++        if (!languages.isEmpty() && !languages.first().startsWith(QLatin1String("en"))) {
++            return QString();
++        }
++        return QStringLiteral("Settings…");
++    }
++};
++}
++#endif
++
+ int main(int argc, char **argv)
+ {
+ #ifndef Q_OS_WIN
+@@ -90,7 +136,35 @@ int main(int argc, char **argv)
  #endif
  #endif
  
@@ -1069,9 +1115,13 @@ index 3c89f98..6236f95 100644
 +#endif
 +
      KLocalizedString::setApplicationDomain(dolphinTranslationDomain);
++#ifdef Q_OS_MACOS
++    app.installTranslator(new MacApplicationMenuTranslator(&app));
++#endif
  
      KAboutData aboutData(QStringLiteral("dolphin"),
-@@ -126,6 +158,15 @@ int main(int argc, char **argv)
+                          i18n("Dolphin"),
+@@ -126,6 +200,15 @@ int main(int argc, char **argv)
      aboutData.addAuthor(i18nc("@info:credit", "Max Blazejak"), i18nc("@info:credit", "Developer"), QStringLiteral("m43ksrocks@gmail.com"));
      aboutData.addAuthor(i18nc("@info:credit", "Michael Austin"), i18nc("@info:credit", "Documentation"), QStringLiteral("tuxedup@users.sourceforge.net"));
  
@@ -1087,7 +1137,7 @@ index 3c89f98..6236f95 100644
      KAboutData::setApplicationData(aboutData);
      KCrash::initialize();
  
-@@ -224,7 +265,9 @@ int main(int argc, char **argv)
+@@ -224,7 +307,9 @@ int main(int argc, char **argv)
          mainWindow->openDirectories(urls, splitView);
      }
  
@@ -1097,7 +1147,7 @@ index 3c89f98..6236f95 100644
  
      // Allow starting Dolphin on a system that is not running DBus:
      KDBusService::StartupOptions serviceOptions = KDBusService::Multiple;
-@@ -246,9 +289,17 @@ int main(int argc, char **argv)
+@@ -246,9 +331,17 @@ int main(int argc, char **argv)
      // 3. There is a session available to restore
      if (app.isSessionRestored() || GeneralSettings::rememberOpenedTabs()) {
          // Get saved state data for the last-closed Dolphin instance
@@ -1116,7 +1166,7 @@ index 3c89f98..6236f95 100644
              const QString className = KXmlGuiWindow::classNameOfToplevel(1);
              if (className == QLatin1String("DolphinMainWindow")) {
                  mainWindow->restore(1);
-@@ -271,13 +322,21 @@ int main(int argc, char **argv)
+@@ -271,13 +364,21 @@ int main(int argc, char **argv)
          mainWindow->openDirectories(urls, splitView);
      }
  
@@ -1817,7 +1867,7 @@ index d61858f..477a13d 100644
  #endif
  }
 diff --git a/src/views/dolphinviewactionhandler.cpp b/src/views/dolphinviewactionhandler.cpp
-index 6fd5d6b..5f493b1 100644
+index 6fd5d6b..8c50fe1 100644
 --- a/src/views/dolphinviewactionhandler.cpp
 +++ b/src/views/dolphinviewactionhandler.cpp
 @@ -120,11 +120,27 @@ void DolphinViewActionHandler::createActions(SelectionMode::ActionTextHelper *ac
@@ -1870,11 +1920,11 @@ index 6fd5d6b..5f493b1 100644
 -                                         "Configure Dolphin > View > General.</para>"));
 +                                         "Configure Dolphin > View > General.</para>")
 +#ifdef Q_OS_MACOS
-+                                      // dolphin-on-mac: on macOS "Configure Dolphin…" is Dolphin › Preferences….
++                                      // dolphin-on-mac: on macOS "Configure Dolphin…" is Dolphin › Settings… in the application menu.
 +                                      .replace(QStringLiteral("Configure Dolphin &gt; View &gt; General"),
-+                                               QStringLiteral("Dolphin › Preferences… › View › General"))
++                                               QStringLiteral("Dolphin › Settings… › View › General"))
 +                                      .replace(QStringLiteral("Configure Dolphin > View > General"),
-+                                               QStringLiteral("Dolphin › Preferences… › View › General"))
++                                               QStringLiteral("Dolphin › Settings… › View › General"))
 +                                  // dolphin-on-mac: KIO does not read the hidden flag (UF_HIDDEN) of macOS.
 +                                  + xi18nc("@info:whatsthis",
 +                                           "<para>Dolphin does not use the hidden flag of macOS. Folders that "
