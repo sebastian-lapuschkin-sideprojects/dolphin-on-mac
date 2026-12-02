@@ -870,6 +870,27 @@ index 5ff1be1..d1dab7b 100644
          if (isSelected != wasSelected) {
              QAccessibleEvent accessibleSelectionChangedEvent(this, QAccessible::SelectionAdd);
              accessibleSelectionChangedEvent.setChild(index);
+diff --git a/src/kitemviews/kitemlistwidget.cpp b/src/kitemviews/kitemlistwidget.cpp
+index e792844..b8b8f2b 100644
+--- a/src/kitemviews/kitemlistwidget.cpp
++++ b/src/kitemviews/kitemlistwidget.cpp
+@@ -7,6 +7,7 @@
+  */
+ 
+ #include "kitemlistwidget.h"
++#include "previewpluginsdefault.h"
+ 
+ #include "kitemlistview.h"
+ #include "private/kitemlistselectiontoggle.h"
+@@ -279,7 +280,7 @@ void KItemListWidget::setHovered(bool hovered)
+         hoverSequenceStarted();
+ 
+         const KConfigGroup globalConfig(KSharedConfig::openConfig(), QStringLiteral("PreviewSettings"));
+-        const int interval = globalConfig.readEntry("HoverSequenceInterval", 700);
++        const int interval = globalConfig.readEntry("HoverSequenceInterval", DolphinMac::defaultHoverSequenceInterval());
+ 
+         m_hoverSequenceTimer.start(interval);
+     } else {
 diff --git a/src/kitemviews/kstandarditemlistwidget.cpp b/src/kitemviews/kstandarditemlistwidget.cpp
 index ddd3fe0..5420dc2 100644
 --- a/src/kitemviews/kstandarditemlistwidget.cpp
@@ -1441,7 +1462,7 @@ index e540cf8..92dcfa5 100644
      // No item is hovered and no selection has been done: provide
      // an item for the currently shown directory.
 diff --git a/src/panels/information/informationpanelcontent.cpp b/src/panels/information/informationpanelcontent.cpp
-index cdd98f5..8496689 100644
+index cdd98f5..511e3df 100644
 --- a/src/panels/information/informationpanelcontent.cpp
 +++ b/src/panels/information/informationpanelcontent.cpp
 @@ -5,6 +5,10 @@
@@ -1535,7 +1556,7 @@ index cdd98f5..8496689 100644
 +    // The same interval as the hover sequence of the folder icon in the view.
 +    const KConfigGroup globalConfig(KSharedConfig::openConfig(), QStringLiteral("PreviewSettings"));
 +    m_folderSequenceIndex = 0;
-+    m_folderSequenceTimer->start(globalConfig.readEntry("HoverSequenceInterval", 700));
++    m_folderSequenceTimer->start(globalConfig.readEntry("HoverSequenceInterval", DolphinMac::defaultHoverSequenceInterval()));
 +    qCDebug(DolphinDebug) << "dolphin-on-mac: information panel steps through" << m_item.url().toLocalFile();
 +}
 +
@@ -1765,10 +1786,10 @@ index d6ed4b9..07cd35c 100644
      void slotMostLocalUrlResult(KJob *job);
 diff --git a/src/previewpluginsdefault.h b/src/previewpluginsdefault.h
 new file mode 100644
-index 0000000..516775a
+index 0000000..10c9fe5
 --- /dev/null
 +++ b/src/previewpluginsdefault.h
-@@ -0,0 +1,33 @@
+@@ -0,0 +1,47 @@
 +/*
 + * SPDX-FileCopyrightText: 2026 Sebastian Lapuschkin
 + *
@@ -1798,6 +1819,20 @@ index 0000000..516775a
 +    }
 +#endif
 +    return plugins;
++}
++
++/*
++ * The time in milliseconds between the pages of a preview sequence while the mouse rests on an item
++ * (a folder's contents or a video's frames), unless PreviewSettings/HoverSequenceInterval sets it.
++ * KDE uses 700 ms; this build uses one second, which leaves time to look at each page.
++ */
++inline int defaultHoverSequenceInterval()
++{
++#ifdef Q_OS_MACOS
++    return 1000;
++#else
++    return 700;
++#endif
 +}
 +}
 +
