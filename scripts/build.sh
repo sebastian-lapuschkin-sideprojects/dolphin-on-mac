@@ -53,6 +53,13 @@ cmake -S "$REPO/filenamesearch-worker" -B "$REPO/build/filenamesearch" -G Ninja 
       -DCMAKE_OSX_DEPLOYMENT_TARGET=14.4 -DBUILD_TESTING=OFF
 cmake --build "$REPO/build/filenamesearch" --clean-first
 
+# The thumbnail KIO worker, rebuilt from kio-extras with the icon theme set up (folder previews).
+rm -rf "$REPO/build/thumbnail"
+cmake -S "$REPO/thumbnail-worker" -B "$REPO/build/thumbnail" -G Ninja \
+      -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$CRAFT_ROOT" \
+      -DCMAKE_OSX_DEPLOYMENT_TARGET=14.4 -DBUILD_TESTING=OFF
+cmake --build "$REPO/build/thumbnail" --clean-first
+
 # ripgrep for the search in file contents: the official arm64 release, pinned by version and
 # SHA-256, bundled as Contents/MacOS/rg (MIT or Unlicense). Downloaded once into build/ripgrep.
 RG_VERSION=16.0.0
@@ -79,6 +86,7 @@ rm -f "$OUT" "$OUT.sha256"
     "$REPO/build/filenamesearch/bin/kf6/kio/kio_filenamesearch.so" \
     "$REPO/filenamesearch-worker/kio-filenamesearch-grep" \
     "$RG_DIR/$RG_NAME" \
+    "$REPO/build/thumbnail/bin/kf6/kio/thumbnail.so" \
     "$OUT" "$VERSION" "$REVISION"
 
 # macOS registers every app bundle it sees with LaunchServices. Craft's intermediate dolphin.app

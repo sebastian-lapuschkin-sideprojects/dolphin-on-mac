@@ -63,7 +63,7 @@ Most of Dolphin is unchanged. These are the places where this build works differ
 
 ### Thumbnails
 
-Pictures (including HEIC, AVIF, JPEG XL and WebP), videos (including iPhone HEVC), audio covers, comics, e-books, OpenDocument and 3MF files use KDE's own thumbnailers. PDF, camera RAW, Microsoft Office, iWork, STL/OBJ/USDZ models and fonts use a new plugin that asks macOS Quick Look, so they look the way Finder shows them. Text and source files show their first page, with syntax highlighting for code, LaTeX and BibTeX.
+Pictures (including HEIC, AVIF, JPEG XL and WebP), videos (including iPhone HEVC), audio covers, comics, e-books, OpenDocument and 3MF files use KDE's own thumbnailers. PDF, camera RAW, Microsoft Office, iWork, STL/OBJ/USDZ models and fonts use a new plugin that asks macOS Quick Look, so they look the way Finder shows them. Text and source files show their first page, with syntax highlighting for code, LaTeX and BibTeX. Folders show small previews of their contents, and hovering over a folder steps through them.
 
 ### Information panel
 
@@ -186,6 +186,8 @@ Claude, Anthropic's AI assistant, implemented the following custom extensions an
 - **Copy and paste in the terminal** (same patch): Cmd+C and Cmd+V copy and paste in the F4 terminal instead of reaching the shell.
 - **Help texts for the Mac** (same patch): the *What's This* texts that describe Linux behaviour are adapted.
 - **About this build** (same patch): *Help › About Dolphin for macOS*, the release version in *About Dolphin*, and bug reports to this project.
+- **Thumbnail worker** (`thumbnail-worker/`): KDE's thumbnail worker from kio-extras 26.08.3, rebuilt with one change, so that folder previews work.
+- **Deleted files leave the search results** (`patches/dolphin-macos.patch`): files moved to the Trash or deleted from search results disappear from the results.
 - **Search worker** (`filenamesearch-worker/`): KDE's `filenamesearch` worker from kio-extras, built for macOS. Its helper script searches file contents with the bundled ripgrep and merges the results with Spotlight's.
 - **Open Terminal with Terminal.app** (same patch): *Open Terminal* and *Open Terminal Here* open a Terminal window in the folder instead of trying to start Konsole.
 - **Konsole bundling** (`patches/craft-blueprint-dolphin.patch`): Konsole is added as a runtime dependency, so the F4 terminal works.
@@ -208,6 +210,8 @@ Contributions from others:
 - **Filled folder icons.** Breeze draws folders at 16, 22 and 24 pixels as monochrome outlines and uses its filled folders only from 32 pixels on. On a Retina display a 16-point icon has 32 pixels and is filled, on other displays it is an outline, so the details view and the tabs looked different depending on the screen. The patch renders folder icons below 32 points from the filled artwork at every scale; other icons are unchanged.
 - **Crash guard for accessibility.** When the file view gets the focus, Dolphin asks for the view's accessibility object and used it without checks; on macOS this crashed twice in testing. The patch checks that the view still exists and that the object has the expected type.
 - **Cmd+C and Cmd+V in the terminal.** On macOS, Qt maps the Command key to Ctrl, so Konsole's copy and paste shortcuts become Cmd+C and Cmd+V, the same keys as Dolphin's copy and paste for files. On top of that, the embedded Konsole part claims every key with a single modifier for the shell. The patch catches both keys while the terminal has the focus and runs Konsole's own copy or paste action, so neither the shell nor Dolphin's file actions receive them.
+- **Thumbnail worker rebuilt.** KDE's thumbnail worker draws a folder preview on top of the folder icon, which it looks up in the icon theme. On Linux the theme belongs to the system; on macOS only the app bundles Breeze, and the worker, a separate process, did not load it. The folder icon came back empty, so every folder preview failed, including the previews shown while hovering. The rebuilt worker sets up the icon theme as Dolphin does; everything else is the unchanged kio-extras source, and the thumbnail plugins are those of the Craft package.
+- **Deleted files in search results.** On Linux, KIO announces deleted files over D-Bus and every view removes them. Folder views on macOS still update because KDirWatch watches the folder, but search results are not watched, so a deleted file stayed in the results until the next search (issue #2). After *Move to Trash* or *Delete*, the patch removes files that no longer exist from views that do not show a local folder; folder views keep relying on KDirWatch.
 - **Search worker built separately.** kio-extras does not build `filenamesearch` on Apple platforms. On macOS the worker uses D-Bus only to load an optional KDE service, and that call fails quietly, so the unchanged worker builds as a standalone plugin. Its helper script searches file contents with `rga` or `rg`, which are rarely installed on a Mac, so this build brings its own ripgrep (see below).
 - **ripgrep bundled, merged with Spotlight.** The search by name never needed an index, but the search in file contents did: without ripgrep, it could only fall back to Spotlight, which misses folders it has not indexed. The build therefore downloads the official arm64 release of ripgrep (pinned by version and SHA-256 in `scripts/build.sh`, about 4 MB, only system libraries) and places it in `Contents/MacOS`. ripgrep reads plain text only, so the helper script also asks Spotlight (`mdfind -onlyin`), which knows PDF, Office and iWork documents. Spotlight goes first, because it answers at once from its index, while ripgrep may need minutes for a large folder tree; a revision that ran ripgrep first showed nothing for a long time. Duplicates are removed while each result is passed on at once, and ripgrep uses all cores on the Mac. A search *Everywhere* skips `/System` and `/Volumes`, which would otherwise make ripgrep go through the startup disk twice.
 - **Open Terminal with Terminal.app.** Dolphin's *Open Terminal* starts the KDE terminal application, which this build does not bundle (Konsole is only included as the F4 panel). On macOS the patch runs `open -a Terminal <folder>`, which opens a new Terminal window in that folder.
@@ -226,11 +230,12 @@ Contributions from others:
 - `MAC_REVISION`: the revision of this build on top of the Dolphin version.
 - `scripts/build.sh`: the end-to-end build after the Craft bootstrap.
 - `scripts/quickbuild.sh`: fast test builds on top of the last full build (incremental compile, binaries swapped into the app, no DMG).
-- `scripts/postprocess.sh`: turns Craft's DMG into the shareable DMG (kioworker, Info.plist, Quick Look plugin, search worker, ripgrep, signing, ULMO).
+- `scripts/postprocess.sh`: turns Craft's DMG into the shareable DMG (kioworker, Info.plist, Quick Look plugin, search worker, thumbnail worker, ripgrep, signing, ULMO).
 - `patches/craft-blueprint-dolphin.patch`: adds Konsole as a runtime dependency to Craft's Dolphin blueprint and registers the source patch.
 - `patches/dolphin-macos.patch`: changes to the Dolphin sources (information panel without Baloo, text previews by default, early color scheme, reload after batch rename, new windows and the Dock menu, touch gestures, accessibility checks, copy and paste in the terminal, help texts, the About dialog for this build).
 - `quicklook-thumbnailer/`: the KIO thumbnail plugin (C++ and Objective-C++, KF6).
 - `filenamesearch-worker/`: KDE's search worker from kio-extras 26.08.3 with a standalone CMake file, and its helper script (bundled ripgrep plus Spotlight).
+- `thumbnail-worker/`: KDE's thumbnail worker from kio-extras 26.08.3 with a standalone CMake file; the only change, in `thumbnail.cpp`, is marked `dolphin-on-mac`.
 
 ## Licence
 

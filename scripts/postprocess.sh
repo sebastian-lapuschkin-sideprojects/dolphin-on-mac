@@ -3,11 +3,12 @@
 #   1. copies kioworker to where KIO looks for it (Contents/MacOS),
 #   2. fills in the empty bundle metadata in Info.plist,
 #   3. adds the Quick Look thumbnailer and the filenamesearch KIO worker (with its helper
-#      script and ripgrep) and rewrites their library paths,
+#      script and ripgrep), replaces the thumbnail KIO worker with this repository's build, and
+#      rewrites their library paths,
 #   4. re-signs the bundle ad hoc and builds a compressed (ULMO) DMG.
 #
 # Usage: postprocess.sh <craft.dmg> <quicklookthumbnail.so> <kio_filenamesearch.so> \
-#                       <kio-filenamesearch-grep> <ripgrep-release-dir> <output.dmg> \
+#                       <kio-filenamesearch-grep> <ripgrep-release-dir> <thumbnail.so> <output.dmg> \
 #                       <dolphin-version> <mac-revision>
 #        e.g. ... 26.08.3 12  ->  release version 26.08.3-mac.012, bundle version 26.08.3.12
 set -euo pipefail
@@ -17,9 +18,10 @@ PLUGIN_SO="$2"
 SEARCH_SO="$3"
 SEARCH_GREP="$4"
 RG_RELEASE="$5"
-OUT_DMG="$6"
-VERSION="$7"
-REVISION="$8"
+THUMB_SO="$6"
+OUT_DMG="$7"
+VERSION="$8"
+REVISION="$9"
 RELEASE="$VERSION-mac.$(printf '%03d' "$REVISION")"   # three digits, see build.sh
 
 [ -e "$OUT_DMG" ] && { echo "Refusing to overwrite existing $OUT_DMG" >&2; exit 1; }
@@ -86,6 +88,11 @@ for lib in $(otool -L "$DEST" | awk '/@executable_path/{print $1}'); do
 done
 }
 add_plugin "$PLUGIN_SO" "$APP/Contents/MacOS/kf6/thumbcreator/quicklookthumbnail.so"
+
+# 3a. thumbnail KIO worker: the same kio-extras source, but it sets up the bundled Breeze icons, which
+#     folder previews need (see thumbnail-worker/). It replaces the worker from Craft's package.
+[ -e "$APP/Contents/PlugIns/kf6/kio/thumbnail.so" ] || { echo "Craft's thumbnail worker not found" >&2; exit 1; }
+add_plugin "$THUMB_SO" "$APP/Contents/PlugIns/kf6/kio/thumbnail.so"
 
 # 3b. filenamesearch KIO worker for Dolphin's search bar (kio-extras skips it on macOS). Its
 #     content search runs a helper script, which KIO finds under GenericDataLocation, i.e. in

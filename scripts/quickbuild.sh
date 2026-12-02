@@ -8,7 +8,7 @@
 #   Result: build/quick/Dolphin.app, version <dolphin>-mac.<revision>-test
 #   --install  also replaces /Applications/Dolphin.app (Dolphin must not be running)
 # Needs a previous full build: build/Dolphin-*-mac.*-macOS-arm64.dmg, Craft's Dolphin build
-# directory and the configured build/quicklook and build/filenamesearch directories.
+# directory and the configured build/quicklook, build/filenamesearch and build/thumbnail directories.
 set -euo pipefail
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
@@ -46,6 +46,7 @@ rsync -rc "$TMP/dolphin-$VERSION/" "$SRC/"
 cmake --build "$BUILD"
 cmake --build "$REPO/build/quicklook"
 cmake --build "$REPO/build/filenamesearch"
+cmake --build "$REPO/build/thumbnail"
 
 # 3. The app from the newest full build.
 BASE_DMG="$(ls -t "$REPO"/build/Dolphin-*-mac.*-macOS-arm64.dmg | head -1)"
@@ -92,6 +93,7 @@ for plugin in "$BUILD"/bin/kf6/kfileitemaction/*.so; do
 done
 swap "$REPO/build/quicklook/bin/kf6/thumbcreator/quicklookthumbnail.so" "MacOS/kf6/thumbcreator/quicklookthumbnail.so"
 swap "$REPO/build/filenamesearch/bin/kf6/kio/kio_filenamesearch.so" "PlugIns/kf6/kio/kio_filenamesearch.so"
+swap "$REPO/build/thumbnail/bin/kf6/kio/thumbnail.so" "PlugIns/kf6/kio/thumbnail.so"
 cp "$REPO/filenamesearch-worker/kio-filenamesearch-grep" "$APP/Contents/Resources/kio_filenamesearch/kio-filenamesearch-grep"
 chmod 755 "$APP/Contents/Resources/kio_filenamesearch/kio-filenamesearch-grep"
 

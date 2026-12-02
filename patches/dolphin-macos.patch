@@ -1804,10 +1804,21 @@ index 937733b..7e8095f 100644
  }
  
 diff --git a/src/views/dolphinview.cpp b/src/views/dolphinview.cpp
-index d61858f..477a13d 100644
+index d61858f..5b91b56 100644
 --- a/src/views/dolphinview.cpp
 +++ b/src/views/dolphinview.cpp
-@@ -350,8 +350,10 @@ void DolphinView::setSelectionModeEnabled(const bool enabled)
+@@ -6,6 +6,10 @@
+  */
+ 
+ #include "dolphinview.h"
++#ifdef Q_OS_MACOS
++#include "dolphindebug.h"
++#include <QFileInfo>
++#endif
+ 
+ #include "dolphin_detailsmodesettings.h"
+ #include "dolphin_generalsettings.h"
+@@ -350,8 +354,10 @@ void DolphinView::setSelectionModeEnabled(const bool enabled)
      m_container->controller()->setSelectionModeEnabled(enabled);
  #ifndef QT_NO_ACCESSIBILITY
      if (QAccessible::isActive()) {
@@ -1820,7 +1831,7 @@ index d61858f..477a13d 100644
      }
  #endif
  }
-@@ -888,6 +890,12 @@ void DolphinView::renameSelectedItems()
+@@ -888,6 +894,12 @@ void DolphinView::renameSelectedItems()
                  }
              }
  
@@ -1833,7 +1844,70 @@ index d61858f..477a13d 100644
              forceUrlsSelection(urls.first(), urls);
              updateSelectionState();
          });
-@@ -2799,7 +2807,9 @@ void DolphinView::showLoadingPlaceholder()
+@@ -913,6 +925,11 @@ void DolphinView::trashSelectedItems()
+     // Auto*Warning*Handling, errors are put in a KMessageWidget by us in slotTrashFileFinished.
+     trashJob->setUiDelegate(KIO::createDefaultJobUiDelegate(KJobUiDelegate::AutoWarningHandlingEnabled, this));
+     connect(trashJob, &KJob::result, this, &DolphinView::slotTrashFileFinished);
++#ifdef Q_OS_MACOS
++    connect(trashJob, &KJob::result, this, [this, list]() {
++        removeVanishedItems(list);
++    });
++#endif
+     m_selectNextItem = true;
+     trashJob->start();
+ }
+@@ -926,6 +943,11 @@ void DolphinView::deleteSelectedItems()
+     // Auto*Warning*Handling, errors are put in a KMessageWidget by us in slotDeleteFileFinished.
+     trashJob->setUiDelegate(KIO::createDefaultJobUiDelegate(KJobUiDelegate::AutoWarningHandlingEnabled, this));
+     connect(trashJob, &KJob::result, this, &DolphinView::slotDeleteFileFinished);
++#ifdef Q_OS_MACOS
++    connect(trashJob, &KJob::result, this, [this, list]() {
++        removeVanishedItems(list);
++    });
++#endif
+     m_selectNextItem = true;
+     trashJob->start();
+ }
+@@ -2148,6 +2170,38 @@ void DolphinView::slotDeleteFileFinished(KJob *job)
+     }
+ }
+ 
++#ifdef Q_OS_MACOS
++void DolphinView::removeVanishedItems(const QList<QUrl> &urls)
++{
++    // dolphin-on-mac: on Linux, KIO announces deleted files over D-Bus (KDirNotify) and every view
++    // removes them. macOS has no session bus. Local folders still update because KDirWatch watches
++    // them, but search results are not watched, so a file moved to the Trash or deleted from the
++    // results stayed visible (issue #2). Remove the local files that no longer exist from views
++    // that do not show a local folder; folder views keep relying on KDirWatch.
++    if (url().isLocalFile()) {
++        return;
++    }
++    KFileItemList vanished;
++    for (const QUrl &itemUrl : urls) {
++        if (!itemUrl.isLocalFile()) {
++            continue;
++        }
++        const QFileInfo info(itemUrl.toLocalFile());
++        if (info.exists() || info.isSymLink()) {
++            continue;
++        }
++        const int index = m_model->index(itemUrl);
++        if (index >= 0) {
++            vanished.append(m_model->fileItem(index));
++        }
++    }
++    if (!vanished.isEmpty()) {
++        qCDebug(DolphinDebug) << "dolphin-on-mac: removing" << vanished.count() << "deleted items from the view of" << url().toDisplayString();
++        QMetaObject::invokeMethod(m_model, "slotItemsDeleted", Qt::DirectConnection, Q_ARG(KFileItemList, vanished));
++    }
++}
++#endif
++
+ void DolphinView::selectNextItem()
+ {
+     if (m_active && m_selectNextItem) {
+@@ -2799,7 +2853,9 @@ void DolphinView::showLoadingPlaceholder()
      m_placeholderLabel->setVisible(true);
  #ifndef QT_NO_ACCESSIBILITY
      if (QAccessible::isActive()) {
@@ -1844,7 +1918,7 @@ index d61858f..477a13d 100644
      }
  #endif
  }
-@@ -2810,7 +2820,9 @@ void DolphinView::updatePlaceholderLabel()
+@@ -2810,7 +2866,9 @@ void DolphinView::updatePlaceholderLabel()
      if (itemsCount() > 0) {
  #ifndef QT_NO_ACCESSIBILITY
          if (QAccessible::isActive()) {
@@ -1855,7 +1929,7 @@ index d61858f..477a13d 100644
          }
  #endif
          m_placeholderLabel->setVisible(false);
-@@ -2864,7 +2876,9 @@ void DolphinView::updatePlaceholderLabel()
+@@ -2864,7 +2922,9 @@ void DolphinView::updatePlaceholderLabel()
      m_placeholderLabel->setVisible(true);
  #ifndef QT_NO_ACCESSIBILITY
      if (QAccessible::isActive()) {
@@ -1866,6 +1940,25 @@ index d61858f..477a13d 100644
      }
  #endif
  }
+diff --git a/src/views/dolphinview.h b/src/views/dolphinview.h
+index 91cc30b..403e800 100644
+--- a/src/views/dolphinview.h
++++ b/src/views/dolphinview.h
+@@ -856,6 +856,14 @@ private Q_SLOTS:
+      */
+     void slotTrashFileFinished(KJob *job);
+ 
++#ifdef Q_OS_MACOS
++    /**
++     * dolphin-on-mac: removes items of @p urls that no longer exist from views of non-local URLs,
++     * such as search results, which are not watched for changes.
++     */
++    void removeVanishedItems(const QList<QUrl> &urls);
++#endif
++
+     /**
+      * Invoked when the rename job is done, for error handling.
+      */
 diff --git a/src/views/dolphinviewactionhandler.cpp b/src/views/dolphinviewactionhandler.cpp
 index 6fd5d6b..8c50fe1 100644
 --- a/src/views/dolphinviewactionhandler.cpp
