@@ -747,7 +747,7 @@ index 0000000..74ded27
 +
 +#endif
 diff --git a/src/main.cpp b/src/main.cpp
-index 3c89f98..07c1d4a 100644
+index 3c89f98..6236f95 100644
 --- a/src/main.cpp
 +++ b/src/main.cpp
 @@ -19,6 +19,9 @@
@@ -850,7 +850,7 @@ index 3c89f98..07c1d4a 100644
              const QString className = KXmlGuiWindow::classNameOfToplevel(1);
              if (className == QLatin1String("DolphinMainWindow")) {
                  mainWindow->restore(1);
-@@ -271,6 +322,14 @@ int main(int argc, char **argv)
+@@ -271,13 +322,21 @@ int main(int argc, char **argv)
          mainWindow->openDirectories(urls, splitView);
      }
  
@@ -865,6 +865,14 @@ index 3c89f98..07c1d4a 100644
      mainWindow->setSessionAutoSaveEnabled(GeneralSettings::rememberOpenedTabs());
  
      if (adminWorkerInfoWanted) {
+         Admin::guideUserTowardsUsingAdminWorker();
+     }
+ 
+-#if HAVE_KUSERFEEDBACK
++#if HAVE_KUSERFEEDBACK && !defined(Q_OS_MACOS) // dolphin-on-mac: no statistics to KDE, see dolphinsettingsdialog.cpp
+     auto feedbackProvider = DolphinFeedbackProvider::instance();
+     Q_UNUSED(feedbackProvider)
+ #endif
 diff --git a/src/panels/information/filemetadatashim.cpp b/src/panels/information/filemetadatashim.cpp
 new file mode 100644
 index 0000000..53ca445
@@ -1256,6 +1264,45 @@ index 66dc4f7..94c3712 100644
  
      return containerWidget;
  }
+diff --git a/src/settings/dolphinsettingsdialog.cpp b/src/settings/dolphinsettingsdialog.cpp
+index 6410d96..7e0048a 100644
+--- a/src/settings/dolphinsettingsdialog.cpp
++++ b/src/settings/dolphinsettingsdialog.cpp
+@@ -44,7 +44,13 @@ DolphinSettingsDialog::DolphinSettingsDialog(const QUrl &url, QWidget *parent, K
+     // Interface
+     InterfaceSettingsPage *interfaceSettingsPage = new InterfaceSettingsPage(this);
+     KPageWidgetItem *interfaceSettingsFrame = addPage(interfaceSettingsPage, i18nc("@title:group Interface settings", "Interface"));
++#ifdef Q_OS_MACOS
++    // dolphin-on-mac: the app icon is an .icns file in the bundle, not part of the icon theme, so
++    // "org.kde.dolphin" resolves to nothing and the page had no icon. Fall back to Breeze's icon.
++    interfaceSettingsFrame->setIcon(QIcon::fromTheme(QStringLiteral("org.kde.dolphin"), QIcon::fromTheme(QStringLiteral("system-file-manager"))));
++#else
+     interfaceSettingsFrame->setIcon(QIcon::fromTheme(QStringLiteral("org.kde.dolphin")));
++#endif
+     connect(interfaceSettingsPage, &InterfaceSettingsPage::changed, this, &DolphinSettingsDialog::enableApply);
+ 
+     // View
+@@ -82,8 +88,10 @@ DolphinSettingsDialog::DolphinSettingsDialog(const QUrl &url, QWidget *parent, K
+         connect(trashSettingsPage, &TrashSettingsPage::changed, this, &DolphinSettingsDialog::enableApply);
+     }
+ 
+-#if HAVE_KUSERFEEDBACK
++#if HAVE_KUSERFEEDBACK && !defined(Q_OS_MACOS)
+     // User Feedback
++    // dolphin-on-mac: not on macOS. The statistics would go to KDE's server as if they came from an
++    // official Dolphin build, and this unofficial build has no server of its own.
+     UserFeedbackSettingsPage *feedbackSettingsPage = nullptr;
+     if (DolphinFeedbackProvider::instance()->isEnabled()) {
+         feedbackSettingsPage = new UserFeedbackSettingsPage(this);
+@@ -99,7 +107,7 @@ DolphinSettingsDialog::DolphinSettingsDialog(const QUrl &url, QWidget *parent, K
+     if (trashSettingsPage) {
+         m_pages.append(trashSettingsPage);
+     }
+-#if HAVE_KUSERFEEDBACK
++#if HAVE_KUSERFEEDBACK && !defined(Q_OS_MACOS)
+     if (feedbackSettingsPage) {
+         m_pages.append(feedbackSettingsPage);
+     }
 diff --git a/src/settings/interface/interfacesettingspage.cpp b/src/settings/interface/interfacesettingspage.cpp
 index 34ac768..ebab863 100644
 --- a/src/settings/interface/interfacesettingspage.cpp
@@ -1308,6 +1355,46 @@ index df10961..08fdf85 100644
  
      const qulonglong defaultLocalPreview = static_cast<qulonglong>(DefaultMaxLocalPreviewSize) * 1024 * 1024;
      const qulonglong maxLocalByteSize = globalConfig.readEntry("MaximumSize", defaultLocalPreview);
+diff --git a/src/settings/trash/trashsettingspage.cpp b/src/settings/trash/trashsettingspage.cpp
+index 7d61a49..ed5364f 100644
+--- a/src/settings/trash/trashsettingspage.cpp
++++ b/src/settings/trash/trashsettingspage.cpp
+@@ -11,6 +11,10 @@
+ #include <KPluginMetaData>
+ 
+ #include <QFormLayout>
++#ifdef Q_OS_MACOS
++#include <KLocalizedString>
++#include <QLabel>
++#endif
+ 
+ TrashSettingsPage::TrashSettingsPage(QWidget *parent)
+     : SettingsPageBase(parent)
+@@ -19,6 +23,24 @@ TrashSettingsPage::TrashSettingsPage(QWidget *parent)
+ 
+     loadSettings();
+ 
++#ifdef Q_OS_MACOS
++    // dolphin-on-mac: on macOS KDE's trash module shows "<para>KDE's wastebin is configured to use the
++    // Finder's Trash.<br></para>" with its markup visible, and Finder cannot actually put these files
++    // back. Replace that note with what applies to this build.
++    const auto labels = m_kcm->widget()->findChildren<QLabel *>();
++    for (QLabel *label : labels) {
++        if (label->text().contains(QLatin1String("<para>"))) {
++            label->setTextFormat(Qt::RichText);
++            label->setWordWrap(true);
++            label->setText(i18nc("@info",
++                                 "<p>Dolphin keeps its trash in a folder named <b>KDE.trash</b> inside the macOS Trash. "
++                                 "Finder shows the files there but cannot put them back, so restore them from the Trash "
++                                 "in Dolphin. To show the Trash, Dolphin needs Full Disk Access in System Settings › "
++                                 "Privacy &amp; Security.</p>"));
++        }
++    }
++#endif
++
+     connect(m_kcm, &KCModule::needsSaveChanged, this, &TrashSettingsPage::changed);
+ }
+ 
 diff --git a/src/views/dolphinitemlistview.cpp b/src/views/dolphinitemlistview.cpp
 index 937733b..7e8095f 100644
 --- a/src/views/dolphinitemlistview.cpp

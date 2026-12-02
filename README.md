@@ -87,7 +87,7 @@ Cmd+Shift+. shows and hides hidden files, as in Finder, and Option+. does the sa
 
 ### Windows and the Dock
 
-Dolphin reopens the folders and tabs of the last session when it starts, as set in *Dolphin › Preferences… › Interface › Folders & Tabs › Show on startup*. On the Mac, Qt moves *Configure Dolphin…* from the *Settings* menu to the application menu, where it is called *Preferences…* (Cmd+,). Right-click the Dock icon and choose *New Window* to open another Dolphin window. *File › New Window* and *Open in New Window* open their windows in the same app as well, so all windows share one Dock icon. Files can be dragged between Dolphin and Finder in both directions; when you drop files into Dolphin, it asks whether to copy, move or link them.
+Dolphin reopens the folders and tabs of the last session when it starts, if the radio button *Folders, tabs, and window state from last time* is selected in *Dolphin › Preferences… (Cmd+,) › Interface › Folders & Tabs*. On the Mac, Qt moves *Configure Dolphin…* from the *Settings* menu to the application menu, where it is called *Preferences…* (Cmd+,). Right-click the Dock icon and choose *New Window* to open another Dolphin window. *File › New Window* and *Open in New Window* open their windows in the same app as well, so all windows share one Dock icon. Files can be dragged between Dolphin and Finder in both directions; when you drop files into Dolphin, it asks whether to copy, move or link them.
 
 ### Privacy prompts
 
@@ -96,6 +96,10 @@ macOS asks once before Dolphin may open folders such as Desktop, Documents or Do
 ### Trash
 
 Move to Trash (Cmd+Backspace, as in Finder) works, but KDE keeps its own trash inside the macOS Trash, in a folder named `KDE.trash`. Finder shows that folder, but it cannot put the files back to where they came from. macOS lets every app put files into the Trash, but only apps with *Full Disk Access* may look inside it, so Dolphin's *Trash* place stays empty until Dolphin has that access (see *Recommended: Full Disk Access* under [Install](#install)). With it, the trashed files appear there and can be restored. Option+Command+Backspace deletes immediately, after a confirmation.
+
+### Usage statistics
+
+Dolphin on Linux can send anonymous usage statistics to KDE if you allow it under *User Feedback* in its settings. This build removes that page and does not collect anything, because the statistics would reach KDE's server as if they came from an official Dolphin build. Feedback about this build is welcome as [issues](https://github.com/sebastian-lapuschkin-sideprojects/dolphin-on-mac/issues), also via *Help › Report Bug…*.
 
 ### Help texts
 
@@ -175,6 +179,7 @@ Claude, Anthropic's AI assistant, implemented the following custom extensions an
 - **Finder shortcuts for the Trash** (same patch): Cmd+Backspace moves to the Trash, Option+Cmd+Backspace deletes.
 - **Last session restored** (same patch): Dolphin reopens the folders and tabs it showed when it was closed.
 - **No KFind button** (same patch): the search options no longer offer to install KFind, which does not exist for macOS.
+- **Settings dialog** (same patch): no *User Feedback* page and no usage statistics, a corrected note on the *Trash* page, and an icon for the *Interface* page.
 - **Copy and paste in the terminal** (same patch): Cmd+C and Cmd+V copy and paste in the F4 terminal instead of reaching the shell.
 - **Help texts for the Mac** (same patch): the *What's This* texts that describe Linux behaviour are adapted.
 - **About this build** (same patch): *Help › About Dolphin for macOS*, the release version in *About Dolphin*, and bug reports to this project.
