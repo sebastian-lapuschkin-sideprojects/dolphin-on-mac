@@ -747,7 +747,7 @@ index 0000000..74ded27
 +
 +#endif
 diff --git a/src/main.cpp b/src/main.cpp
-index 3c89f98..396bb4f 100644
+index 3c89f98..3892eaa 100644
 --- a/src/main.cpp
 +++ b/src/main.cpp
 @@ -19,6 +19,9 @@
@@ -821,6 +821,25 @@ index 3c89f98..396bb4f 100644
      KAboutData::setApplicationData(aboutData);
      KCrash::initialize();
  
+@@ -246,9 +287,17 @@ int main(int argc, char **argv)
+     // 3. There is a session available to restore
+     if (app.isSessionRestored() || GeneralSettings::rememberOpenedTabs()) {
+         // Get saved state data for the last-closed Dolphin instance
++#ifdef Q_OS_MACOS
++        // dolphin-on-mac: the instance count comes from D-Bus, which does not run on macOS, so it
++        // was always 0 and the saved state was never restored. On macOS one Dolphin process holds
++        // all windows (new windows open in it), so restore whenever the setting asks for it.
++        const bool restoreLastState = true;
++#else
+         const QString serviceName = QStringLiteral("org.kde.dolphin-%1").arg(QCoreApplication::applicationPid());
+         const auto instancesCount = Dolphin::dolphinGuiInstances(serviceName).size();
+-        if (instancesCount == 1 || (app.isSessionRestored() && instancesCount > 0)) {
++        const bool restoreLastState = instancesCount == 1 || (app.isSessionRestored() && instancesCount > 0);
++#endif
++        if (restoreLastState) {
+             const QString className = KXmlGuiWindow::classNameOfToplevel(1);
+             if (className == QLatin1String("DolphinMainWindow")) {
+                 mainWindow->restore(1);
 diff --git a/src/panels/information/filemetadatashim.cpp b/src/panels/information/filemetadatashim.cpp
 new file mode 100644
 index 0000000..53ca445

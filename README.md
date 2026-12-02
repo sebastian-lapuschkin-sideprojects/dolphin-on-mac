@@ -87,7 +87,7 @@ Cmd+Shift+. shows and hides hidden files, as in Finder, and Option+. does the sa
 
 ### Windows and the Dock
 
-Right-click the Dock icon and choose *New Window* to open another Dolphin window. *File › New Window* and *Open in New Window* open their windows in the same app as well, so all windows share one Dock icon. Files can be dragged between Dolphin and Finder in both directions; when you drop files into Dolphin, it asks whether to copy, move or link them.
+Dolphin reopens the folders and tabs of the last session when it starts, as set in *Settings › Configure Dolphin › Startup*. Right-click the Dock icon and choose *New Window* to open another Dolphin window. *File › New Window* and *Open in New Window* open their windows in the same app as well, so all windows share one Dock icon. Files can be dragged between Dolphin and Finder in both directions; when you drop files into Dolphin, it asks whether to copy, move or link them.
 
 ### Privacy prompts
 
@@ -173,6 +173,8 @@ Claude, Anthropic's AI assistant, implemented the following custom extensions an
 - **Touch gestures off on the Mac** (same patch): Dolphin's touch-screen gestures are disabled, because trackpad contacts could trigger them.
 - **Crash guard for accessibility** (same patch): checks that keep Dolphin from crashing when the file view gets the focus, a corrected row count for the accessible table, and a guarded announcement timer.
 - **Finder shortcuts for the Trash** (same patch): Cmd+Backspace moves to the Trash, Option+Cmd+Backspace deletes.
+- **Last session restored** (same patch): Dolphin reopens the folders and tabs it showed when it was closed.
+- **No KFind button** (same patch): the search options no longer offer to install KFind, which does not exist for macOS.
 - **Copy and paste in the terminal** (same patch): Cmd+C and Cmd+V copy and paste in the F4 terminal instead of reaching the shell.
 - **Help texts for the Mac** (same patch): the *What's This* texts that describe Linux behaviour are adapted.
 - **About this build** (same patch): *Help › About Dolphin for macOS*, the release version in *About Dolphin*, and bug reports to this project.
@@ -201,6 +203,7 @@ Contributions from others:
 - **ripgrep bundled, merged with Spotlight.** The search by name never needed an index, but the search in file contents did: without ripgrep, it could only fall back to Spotlight, which misses folders it has not indexed. The build therefore downloads the official arm64 release of ripgrep (pinned by version and SHA-256 in `scripts/build.sh`, about 4 MB, only system libraries) and places it in `Contents/MacOS`. ripgrep reads plain text only, so the helper script also asks Spotlight (`mdfind -onlyin`), which knows PDF, Office and iWork documents. Spotlight goes first, because it answers at once from its index, while ripgrep may need minutes for a large folder tree; a revision that ran ripgrep first showed nothing for a long time. Duplicates are removed while each result is passed on at once, and ripgrep uses all cores on the Mac. A search *Everywhere* skips `/System` and `/Volumes`, which would otherwise make ripgrep go through the startup disk twice.
 - **Open Terminal with Terminal.app.** Dolphin's *Open Terminal* starts the KDE terminal application, which this build does not bundle (Konsole is only included as the F4 panel). On macOS the patch runs `open -a Terminal <folder>`, which opens a new Terminal window in that folder.
 - **Bug reports to this project, About KDE unchanged.** Problems in this build may come from the macOS patches, which KDE does not maintain, so *Report Bug* points to this repository, and a separate *About Dolphin for macOS* entry describes the build. *About KDE* describes the KDE community and stays as it is, and *About Dolphin* keeps its authors and only gains the release version and a pointer to the new entry.
+- **Last session without D-Bus.** Dolphin saves its folders and tabs when it closes, but restores them only if it finds itself as the single running instance on the D-Bus session bus. macOS has no session bus, so the count was always zero and the saved state was never used. On macOS one Dolphin process holds all windows, so the patch restores the state whenever the setting asks for it.
 - **kioworker in `Contents/MacOS`.** KIO looks for `kioworker` there, but Craft installs it to `Contents/MacOS/kf6`. Without the copy, KIO falls back to in-process workers and thumbnails break.
 - **Info.plist metadata.** Craft leaves the bundle identifier, name and version empty. They are set to `org.kde.dolphin`, `Dolphin` and the release version, and the texts for the macOS privacy prompts are added.
 - **Quick Look instead of more KDE thumbnailers.** KDE's PDF and RAW thumbnailers (kdegraphics-thumbnailers) have no Craft blueprint. A small KIO plugin that asks macOS Quick Look covers these formats and more, and it shows the same previews as Finder on each Mac.
