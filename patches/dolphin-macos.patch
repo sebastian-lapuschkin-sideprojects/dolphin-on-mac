@@ -423,6 +423,39 @@ index 395436d..835725d 100644
          <Menu name="settings">
              <Action name="window_color_sheme"/>
          </Menu>
+diff --git a/src/itemactions/setfoldericonitemaction.cpp b/src/itemactions/setfoldericonitemaction.cpp
+index a90864d..5f09c16 100644
+--- a/src/itemactions/setfoldericonitemaction.cpp
++++ b/src/itemactions/setfoldericonitemaction.cpp
+@@ -17,6 +17,7 @@
+ #endif
+ 
+ #include <QActionGroup>
++#include <QApplication>
+ #include <QBoxLayout>
+ #include <QEvent>
+ #include <QFocusEvent>
+@@ -67,6 +68,20 @@ void SetFolderIconItemAction::setFolderIcon(bool check)
+ #ifdef QT_DBUS_LIB
+     org::kde::KDirNotify::emitFilesChanged({m_url});
+ #endif
++#ifdef Q_OS_MACOS
++    // dolphin-on-mac: KDirNotify travels over D-Bus, which macOS lacks, so the views never learned of
++    // the new icon. When .directory already existed, nothing in the parent folder changed either, and
++    // the color only appeared after the folder was listed again. Reload the Dolphin windows once
++    // .directory has been written (queued, after desktopFile has synced on leaving this function).
++    const auto windows = QApplication::topLevelWidgets();
++    for (QWidget *window : windows) {
++        if (window->inherits("DolphinMainWindow") && window->isVisible()) {
++            QMetaObject::invokeMethod(window, "reloadView", Qt::QueuedConnection);
++        }
++    }
++    qCDebug(DolphinDebug) << "dolphin-on-mac: folder icon" << (check ? iconName : QStringLiteral("default")) << "set for" << m_localUrl.toLocalFile()
++                          << "- reloading the Dolphin windows";
++#endif
+ }
+ 
+ class ButtonsWithSubMenuWidgetAction : public QWidgetAction
 diff --git a/src/kitemviews/accessibility/kitemlistcontaineraccessible.cpp b/src/kitemviews/accessibility/kitemlistcontaineraccessible.cpp
 index fa05f46..1a58592 100644
 --- a/src/kitemviews/accessibility/kitemlistcontaineraccessible.cpp
@@ -1356,28 +1389,60 @@ index df10961..08fdf85 100644
      const qulonglong defaultLocalPreview = static_cast<qulonglong>(DefaultMaxLocalPreviewSize) * 1024 * 1024;
      const qulonglong maxLocalByteSize = globalConfig.readEntry("MaximumSize", defaultLocalPreview);
 diff --git a/src/settings/trash/trashsettingspage.cpp b/src/settings/trash/trashsettingspage.cpp
-index 7d61a49..ed5364f 100644
+index 7d61a49..44d1e54 100644
 --- a/src/settings/trash/trashsettingspage.cpp
 +++ b/src/settings/trash/trashsettingspage.cpp
-@@ -11,6 +11,10 @@
+@@ -11,6 +11,13 @@
  #include <KPluginMetaData>
  
  #include <QFormLayout>
 +#ifdef Q_OS_MACOS
++#include "dolphindebug.h"
 +#include <KLocalizedString>
++#include <QEvent>
 +#include <QLabel>
++#include <QTimer>
 +#endif
  
  TrashSettingsPage::TrashSettingsPage(QWidget *parent)
      : SettingsPageBase(parent)
-@@ -19,6 +23,24 @@ TrashSettingsPage::TrashSettingsPage(QWidget *parent)
+@@ -19,11 +26,70 @@ TrashSettingsPage::TrashSettingsPage(QWidget *parent)
  
      loadSettings();
  
 +#ifdef Q_OS_MACOS
-+    // dolphin-on-mac: on macOS KDE's trash module shows "<para>KDE's wastebin is configured to use the
-+    // Finder's Trash.<br></para>" with its markup visible, and Finder cannot actually put these files
-+    // back. Replace that note with what applies to this build.
++    // dolphin-on-mac: KDE's trash module builds its macOS notes only once the trash has been read,
++    // so they are fixed whenever widgets are added to it or the page is shown (see fixMacNotes()).
++    m_kcm->widget()->installEventFilter(this);
++    fixMacNotes();
++#endif
++
+     connect(m_kcm, &KCModule::needsSaveChanged, this, &TrashSettingsPage::changed);
+ }
+ 
+ TrashSettingsPage::~TrashSettingsPage() = default;
+ 
++#ifdef Q_OS_MACOS
++bool TrashSettingsPage::eventFilter(QObject *watched, QEvent *event)
++{
++    if (event->type() == QEvent::ChildAdded || event->type() == QEvent::ChildPolished || event->type() == QEvent::Show) {
++        QTimer::singleShot(0, this, &TrashSettingsPage::fixMacNotes);
++    }
++    return SettingsPageBase::eventFilter(watched, event);
++}
++
++void TrashSettingsPage::showEvent(QShowEvent *event)
++{
++    fixMacNotes();
++    SettingsPageBase::showEvent(event);
++}
++
++// dolphin-on-mac: on macOS KDE's trash module shows "<para>KDE's wastebin is configured to use the
++// Finder's Trash.<br></para>" with its markup visible (and Finder cannot actually put these items
++// back), plus a tool tip or help text with the same markup. Replace the note with what applies to this build and
++// turn the remaining <para> markup into HTML paragraphs.
++void TrashSettingsPage::fixMacNotes()
++{
 +    const auto labels = m_kcm->widget()->findChildren<QLabel *>();
 +    for (QLabel *label : labels) {
 +        if (label->text().contains(QLatin1String("<para>"))) {
@@ -1388,12 +1453,51 @@ index 7d61a49..ed5364f 100644
 +                                 "Finder shows the files there but cannot put them back, so restore them from the Trash "
 +                                 "in Dolphin. To show the Trash, Dolphin needs Full Disk Access in System Settings › "
 +                                 "Privacy &amp; Security.</p>"));
++            qCDebug(DolphinDebug) << "dolphin-on-mac: replaced the trash module's macOS note";
 +        }
 +    }
++    const auto widgets = m_kcm->widget()->findChildren<QWidget *>();
++    for (QWidget *widget : widgets) {
++        QString toolTip = widget->toolTip();
++        if (toolTip.contains(QLatin1String("<para>"))) {
++            toolTip.replace(QLatin1String("<para>"), QLatin1String("<p>")).replace(QLatin1String("</para>"), QLatin1String("</p>"));
++            widget->setToolTip(toolTip);
++            qCDebug(DolphinDebug) << "dolphin-on-mac: fixed the markup of a trash module tool tip";
++        }
++        QString whatsThis = widget->whatsThis();
++        if (whatsThis.contains(QLatin1String("<para>"))) {
++            whatsThis.replace(QLatin1String("<para>"), QLatin1String("<p>")).replace(QLatin1String("</para>"), QLatin1String("</p>"));
++            widget->setWhatsThis(whatsThis);
++            qCDebug(DolphinDebug) << "dolphin-on-mac: fixed the markup of a trash module help text";
++        }
++    }
++}
 +#endif
 +
-     connect(m_kcm, &KCModule::needsSaveChanged, this, &TrashSettingsPage::changed);
- }
+ void TrashSettingsPage::applySettings()
+ {
+     m_kcm->save();
+diff --git a/src/settings/trash/trashsettingspage.h b/src/settings/trash/trashsettingspage.h
+index a525377..d218da8 100644
+--- a/src/settings/trash/trashsettingspage.h
++++ b/src/settings/trash/trashsettingspage.h
+@@ -27,8 +27,17 @@ public:
+     /** @see SettingsPageBase::restoreDefaults() */
+     void restoreDefaults() override;
+ 
++#ifdef Q_OS_MACOS
++protected:
++    bool eventFilter(QObject *watched, QEvent *event) override;
++    void showEvent(QShowEvent *event) override;
++#endif
++
+ private:
+     void loadSettings();
++#ifdef Q_OS_MACOS
++    void fixMacNotes(); // dolphin-on-mac
++#endif
+     KCModule *m_kcm;
+ };
  
 diff --git a/src/views/dolphinitemlistview.cpp b/src/views/dolphinitemlistview.cpp
 index 937733b..7e8095f 100644

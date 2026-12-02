@@ -179,6 +179,7 @@ Claude, Anthropic's AI assistant, implemented the following custom extensions an
 - **Finder shortcuts for the Trash** (same patch): Cmd+Backspace moves to the Trash, Option+Cmd+Backspace deletes.
 - **Last session restored** (same patch): Dolphin reopens the folders and tabs it showed when it was closed.
 - **No KFind button** (same patch): the search options no longer offer to install KFind, which does not exist for macOS.
+- **Folder colors at once** (same patch): after *Set Folder Icon* or a folder color, the open Dolphin windows reload, because the change notice that KDE sends over D-Bus never arrives on macOS.
 - **Settings dialog** (same patch): no *User Feedback* page and no usage statistics, a corrected note on the *Trash* page, and an icon for the *Interface* page.
 - **Copy and paste in the terminal** (same patch): Cmd+C and Cmd+V copy and paste in the F4 terminal instead of reaching the shell.
 - **Help texts for the Mac** (same patch): the *What's This* texts that describe Linux behaviour are adapted.
