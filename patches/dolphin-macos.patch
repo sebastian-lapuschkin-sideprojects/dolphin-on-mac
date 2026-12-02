@@ -1185,6 +1185,33 @@ index 7e31cb0..4aef3c4 100644
  
      // The searching should be started automatically after the user did not change
      // the text for a while
+diff --git a/src/search/popup.cpp b/src/search/popup.cpp
+index 66dc4f7..94c3712 100644
+--- a/src/search/popup.cpp
++++ b/src/search/popup.cpp
+@@ -246,7 +246,9 @@ QWidget *Popup::init()
+      * Dolphin cannot provide every advanced search workflow, so here at the end we need to push users to more dedicated search tools if what Dolphin provides
+      * turns out to be insufficient.
+      */
++#ifndef Q_OS_MACOS
+     verticalMainLayout->addSpacing(Dolphin::VERTICAL_SPACER_HEIGHT);
++#endif
+ 
+     auto kfindLabel = new QLabel{i18nc("@label above 'Install KFind'/'Open KFind' button", "For more advanced searches:"), containerWidget};
+     kfindLabel->setTextInteractionFlags(Qt::TextSelectableByMouse | Qt::TextSelectableByKeyboard | Qt::LinksAccessibleByKeyboard);
+@@ -256,6 +258,12 @@ QWidget *Popup::init()
+     m_kFindButton->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+     connect(m_kFindButton, &QToolButton::clicked, this, &Popup::slotKFindButtonClicked);
+     verticalMainLayout->addWidget(m_kFindButton);
++#ifdef Q_OS_MACOS
++    // dolphin-on-mac: KFind is not available for macOS, so "Install KFind…" could only report that
++    // there is nothing to install. The widgets stay (updateState() sets their text) but are hidden.
++    kfindLabel->hide();
++    m_kFindButton->hide();
++#endif
+ 
+     return containerWidget;
+ }
 diff --git a/src/settings/interface/interfacesettingspage.cpp b/src/settings/interface/interfacesettingspage.cpp
 index 34ac768..ebab863 100644
 --- a/src/settings/interface/interfacesettingspage.cpp
@@ -1322,7 +1349,7 @@ index d61858f..477a13d 100644
  #endif
  }
 diff --git a/src/views/dolphinviewactionhandler.cpp b/src/views/dolphinviewactionhandler.cpp
-index 6fd5d6b..2c5fae7 100644
+index 6fd5d6b..65033ad 100644
 --- a/src/views/dolphinviewactionhandler.cpp
 +++ b/src/views/dolphinviewactionhandler.cpp
 @@ -120,11 +120,27 @@ void DolphinViewActionHandler::createActions(SelectionMode::ActionTextHelper *ac
@@ -1368,7 +1395,7 @@ index 6fd5d6b..2c5fae7 100644
      deleteAction->setWhatsThis(xi18nc("@info:whatsthis",
                                        "This deletes "
                                        "the items in your current selection permanently. They "
-@@ -386,7 +409,23 @@ void DolphinViewActionHandler::createActions(SelectionMode::ActionTextHelper *ac
+@@ -386,8 +409,24 @@ void DolphinViewActionHandler::createActions(SelectionMode::ActionTextHelper *ac
                                           "<para>Items can also be hidden if their names are listed in a text file "
                                           "named \".hidden\". Files with the \"application/x-trash\" MIME type, "
                                           "such as backup files, can also be hidden by enabling that setting in "
@@ -1393,6 +1420,7 @@ index 6fd5d6b..2c5fae7 100644
 +#endif
      connect(showHiddenFiles, &KToggleAction::triggered, this, &DolphinViewActionHandler::toggleShowHiddenFiles);
  
+     QAction *adjustViewProps = m_actionCollection->addAction(QStringLiteral("view_properties"));
 diff --git a/src/views/tooltips/tooltipmanager.cpp b/src/views/tooltips/tooltipmanager.cpp
 index 0f540e1..bf14cab 100644
 --- a/src/views/tooltips/tooltipmanager.cpp
