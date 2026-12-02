@@ -471,7 +471,7 @@ index fa05f46..1a58592 100644
          view->doAction(actionName);
          return;
 diff --git a/src/kitemviews/accessibility/kitemlistviewaccessible.cpp b/src/kitemviews/accessibility/kitemlistviewaccessible.cpp
-index 0107f3b..8138ca6 100644
+index 0107f3b..320c175 100644
 --- a/src/kitemviews/accessibility/kitemlistviewaccessible.cpp
 +++ b/src/kitemviews/accessibility/kitemlistviewaccessible.cpp
 @@ -17,6 +17,8 @@
@@ -483,7 +483,21 @@ index 0107f3b..8138ca6 100644
  #include <KLocalizedString>
  
  #include <QApplication> // for figuring out if we should move focus to this view.
-@@ -109,21 +111,27 @@ int KItemListViewAccessible::columnCount() const
+@@ -46,6 +48,13 @@ KItemListViewAccessible::KItemListViewAccessible(KItemListView *view_, KItemList
+ 
+ KItemListViewAccessible::~KItemListViewAccessible()
+ {
++    // dolphin-on-mac: the timer belongs to the view, which outlives this object (for example when the
++    // folder is reloaded), and its timeout calls back into this object. Without stopping it here, a
++    // pending announcement ran on the deleted object and crashed Dolphin on macOS.
++    if (m_announceCurrentItemTimer) {
++        m_announceCurrentItemTimer->stop();
++        delete m_announceCurrentItemTimer.data();
++    }
+     for (AccessibleIdWrapper idWrapper : std::as_const(m_accessibleDelegates)) {
+         if (idWrapper.isValid) {
+             QAccessible::deleteAccessibleInterface(idWrapper.id);
+@@ -109,21 +118,27 @@ int KItemListViewAccessible::columnCount() const
  
  int KItemListViewAccessible::rowCount() const
  {
@@ -522,7 +536,7 @@ index 0107f3b..8138ca6 100644
  }
  
  int KItemListViewAccessible::selectedCellCount() const
-@@ -450,7 +458,14 @@ void KItemListViewAccessible::setAccessibleFocusAndAnnounceAll()
+@@ -450,7 +465,14 @@ void KItemListViewAccessible::setAccessibleFocusAndAnnounceAll()
      }
  
      QAccessibleEvent accessibleFocusInEvent(this, QAccessible::Focus);
@@ -537,7 +551,7 @@ index 0107f3b..8138ca6 100644
      QAccessible::updateAccessibility(&accessibleFocusInEvent);
      m_shouldAnnounceLocation = true;
      announceCurrentItem();
-@@ -462,12 +477,17 @@ void KItemListViewAccessible::announceNewlyLoadedLocation(const QString &placeho
+@@ -462,12 +484,17 @@ void KItemListViewAccessible::announceNewlyLoadedLocation(const QString &placeho
      m_shouldAnnounceLocation = true;
  
      // Changes might still be happening in the view. We (re)start the timer to make it less likely that it announces a state that is still in flux.
@@ -557,7 +571,7 @@ index 0107f3b..8138ca6 100644
  }
  
  void KItemListViewAccessible::slotAnnounceCurrentItemTimerTimeout()
-@@ -481,6 +501,14 @@ void KItemListViewAccessible::slotAnnounceCurrentItemTimerTimeout()
+@@ -481,6 +508,14 @@ void KItemListViewAccessible::slotAnnounceCurrentItemTimerTimeout()
  
      /// Announce the current item (or the view if there is no current item).
      const int currentIndex = view()->m_controller->selectionManager()->currentItem();
