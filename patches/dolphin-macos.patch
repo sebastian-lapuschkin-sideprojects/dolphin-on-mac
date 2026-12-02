@@ -1189,6 +1189,22 @@ index 3c89f98..ee10a8e 100644
      auto feedbackProvider = DolphinFeedbackProvider::instance();
      Q_UNUSED(feedbackProvider)
  #endif
+diff --git a/src/panels/information/dolphin_informationpanelsettings.kcfg b/src/panels/information/dolphin_informationpanelsettings.kcfg
+index 0f34e73..b0365a7 100644
+--- a/src/panels/information/dolphin_informationpanelsettings.kcfg
++++ b/src/panels/information/dolphin_informationpanelsettings.kcfg
+@@ -14,6 +14,11 @@
+             <label>Auto-Play media files</label>
+             <default>false</default>
+         </entry>
++        <!-- dolphin-on-mac: step through a hovered folder's contents in the preview -->
++        <entry name="folderPreviewSequence" type="Bool">
++            <label>Step through folder contents on hover</label>
++            <default>true</default>
++        </entry>
+         <entry name="showHovered" type="Bool">
+             <label>Show item on hover</label>
+             <default>true</default>
 diff --git a/src/panels/information/filemetadatashim.cpp b/src/panels/information/filemetadatashim.cpp
 new file mode 100644
 index 0000000..53ca445
@@ -1364,7 +1380,7 @@ index 0000000..133298b
 +
 +#endif
 diff --git a/src/panels/information/informationpanel.cpp b/src/panels/information/informationpanel.cpp
-index e540cf8..3ebc449 100644
+index e540cf8..92dcfa5 100644
 --- a/src/panels/information/informationpanel.cpp
 +++ b/src/panels/information/informationpanel.cpp
 @@ -16,7 +16,11 @@
@@ -1379,19 +1395,67 @@ index e540cf8..3ebc449 100644
  
  #include <QApplication>
  #include <QMenu>
+@@ -166,6 +170,15 @@ void InformationPanel::showContextMenu(const QPoint &pos)
+     previewAutoPlayAction->setCheckable(true);
+     previewAutoPlayAction->setChecked(InformationPanelSettings::previewsAutoPlay());
+ 
++#ifdef Q_OS_MACOS
++    // dolphin-on-mac: see InformationPanelContent::setFolderSequenceAllowed().
++    QAction *folderSequenceAction = popup.addAction(i18nc("@action:inmenu", "Step Through Folder Contents on Hover"));
++    folderSequenceAction->setIcon(QIcon::fromTheme(QStringLiteral("view-preview")));
++    folderSequenceAction->setCheckable(true);
++    folderSequenceAction->setChecked(InformationPanelSettings::folderPreviewSequence());
++    folderSequenceAction->setEnabled(InformationPanelSettings::previewsShown());
++#endif
++
+     QAction *showHoveredAction = popup.addAction(i18nc("@action:inmenu", "Show item on hover"));
+     showHoveredAction->setIcon(QIcon::fromTheme(QStringLiteral("followmouse")));
+     showHoveredAction->setCheckable(true);
+@@ -202,6 +215,11 @@ void InformationPanel::showContextMenu(const QPoint &pos)
+     } else if (action == previewAutoPlayAction) {
+         InformationPanelSettings::setPreviewsAutoPlay(isChecked);
+         m_content->setPreviewAutoPlay(isChecked);
++#ifdef Q_OS_MACOS
++    } else if (action == folderSequenceAction) {
++        InformationPanelSettings::setFolderPreviewSequence(isChecked);
++        showItemInfo();
++#endif
+     } else if (action == showHoveredAction) {
+         InformationPanelSettings::setShowHovered(isChecked);
+         if (!isChecked) {
+@@ -246,9 +264,16 @@ void InformationPanel::showItemInfo()
+ 
+     if (!item.isNull()) {
+         m_shownUrl = item.url();
++#ifdef Q_OS_MACOS
++        // dolphin-on-mac: only a hovered folder steps through its contents.
++        m_content->setFolderSequenceAllowed(canShowHoverItem && item.isDir());
++#endif
+         m_content->showItem(item);
+         return;
+     }
++#ifdef Q_OS_MACOS
++    m_content->setFolderSequenceAllowed(false);
++#endif
+ 
+     // No item is hovered and no selection has been done: provide
+     // an item for the currently shown directory.
 diff --git a/src/panels/information/informationpanelcontent.cpp b/src/panels/information/informationpanelcontent.cpp
-index cdd98f5..dab01ab 100644
+index cdd98f5..8496689 100644
 --- a/src/panels/information/informationpanelcontent.cpp
 +++ b/src/panels/information/informationpanelcontent.cpp
-@@ -5,6 +5,7 @@
+@@ -5,6 +5,10 @@
   */
  
  #include "informationpanelcontent.h"
++#ifdef Q_OS_MACOS
++#include "dolphindebug.h"
++#endif
 +#include "previewpluginsdefault.h"
  
  #include <KConfigGroup>
  #include <KIO/PreviewJob>
-@@ -21,7 +22,11 @@
+@@ -21,7 +25,11 @@
  #include <QStyle>
  #include <QTextDocument>
  
@@ -1403,7 +1467,17 @@ index cdd98f5..dab01ab 100644
  
  #include <QDialogButtonBox>
  #include <QGesture>
-@@ -177,7 +182,7 @@ void InformationPanelContent::refreshPixmapView()
+@@ -165,6 +173,9 @@ void InformationPanelContent::refreshPixmapView()
+     if (m_previewJob) {
+         m_previewJob->kill();
+     }
++#ifdef Q_OS_MACOS
++    stopFolderSequence();
++#endif
+ 
+     // Reset disabled state when starting a new preview job
+     m_disabledPreviewUrl.clear();
+@@ -177,7 +188,7 @@ void InformationPanelContent::refreshPixmapView()
      m_outdatedPreviewTimer->start();
  
      const KConfigGroup globalConfig(KSharedConfig::openConfig(), "PreviewSettings");
@@ -1412,6 +1486,203 @@ index cdd98f5..dab01ab 100644
      m_previewJob = new KIO::PreviewJob(KFileItemList() << m_item, QSize(m_preview->width(), m_preview->height()), &plugins);
      m_previewJob->setScaleType(KIO::PreviewJob::Unscaled);
      m_previewJob->setIgnoreMaximumSize(m_item.isLocalFile() && !m_item.isSlow());
+@@ -277,6 +288,9 @@ void InformationPanelContent::refreshMetaData()
+ 
+ void InformationPanelContent::showItems(const KFileItemList &items)
+ {
++#ifdef Q_OS_MACOS
++    stopFolderSequence();
++#endif
+     // If there is a preview job, kill it to prevent that we have jobs for
+     // multiple items running, and thus a race condition (bug 250787).
+     if (m_previewJob) {
+@@ -385,7 +399,114 @@ void InformationPanelContent::showPreview(const KFileItem &item, const QPixmap &
+     }
+ 
+     m_preview->setPixmap(p);
++#ifdef Q_OS_MACOS
++    if (!m_showingSequencePage && sender() == m_previewJob.data() && m_previewJob) {
++        m_folderSequencePixmaps = {pixmap};
++        if (m_previewJob->handlesSequences()) {
++            const float wraparound = m_previewJob->sequenceIndexWraparoundPoint();
++            m_folderSequenceWraparound = wraparound >= 1.0f ? static_cast<int>(wraparound) : -1;
++            startFolderSequence();
++        }
++    }
++#endif
++}
++
++#ifdef Q_OS_MACOS
++void InformationPanelContent::setFolderSequenceAllowed(bool allowed)
++{
++    m_folderSequenceAllowed = allowed;
++    if (!allowed) {
++        stopFolderSequence();
++    }
++}
++
++void InformationPanelContent::startFolderSequence()
++{
++    // A folder of up to four items has a single page: nothing to step through.
++    if (!m_folderSequenceAllowed || !InformationPanelSettings::folderPreviewSequence() || !InformationPanelSettings::previewsShown() || !m_item.isDir()
++        || m_folderSequenceWraparound == 1) {
++        return;
++    }
++    if (!m_folderSequenceTimer) {
++        m_folderSequenceTimer = new QTimer(this);
++        connect(m_folderSequenceTimer, &QTimer::timeout, this, &InformationPanelContent::slotFolderSequenceTimeout);
++    }
++    // The same interval as the hover sequence of the folder icon in the view.
++    const KConfigGroup globalConfig(KSharedConfig::openConfig(), QStringLiteral("PreviewSettings"));
++    m_folderSequenceIndex = 0;
++    m_folderSequenceTimer->start(globalConfig.readEntry("HoverSequenceInterval", 700));
++    qCDebug(DolphinDebug) << "dolphin-on-mac: information panel steps through" << m_item.url().toLocalFile();
++}
++
++void InformationPanelContent::stopFolderSequence()
++{
++    if (m_folderSequenceTimer) {
++        m_folderSequenceTimer->stop();
++    }
++    if (m_folderSequenceJob) {
++        m_folderSequenceJob->kill();
++    }
++    m_folderSequencePixmaps.clear();
++    m_folderSequenceIndex = 0;
++    m_folderSequenceWraparound = -1;
++}
++
++void InformationPanelContent::slotFolderSequenceTimeout()
++{
++    if (m_folderSequenceJob || m_folderSequencePixmaps.isEmpty()) {
++        return; // the previous page is still being made
++    }
++    int next = m_folderSequenceIndex + 1;
++    if (m_folderSequenceWraparound > 1 && next >= m_folderSequenceWraparound) {
++        next = 0;
++    }
++    if (next < m_folderSequencePixmaps.size()) {
++        m_folderSequenceIndex = next;
++        m_showingSequencePage = true;
++        showPreview(m_item, m_folderSequencePixmaps.at(next));
++        m_showingSequencePage = false;
++        return;
++    }
++    const KConfigGroup globalConfig(KSharedConfig::openConfig(), QStringLiteral("PreviewSettings"));
++    const QStringList plugins = globalConfig.readEntry("Plugins", DolphinMac::defaultPreviewPlugins());
++    m_folderSequenceJob = new KIO::PreviewJob(KFileItemList() << m_item, QSize(m_preview->width(), m_preview->height()), &plugins);
++    m_folderSequenceJob->setScaleType(KIO::PreviewJob::Unscaled);
++    m_folderSequenceJob->setIgnoreMaximumSize(m_item.isLocalFile() && !m_item.isSlow());
++    m_folderSequenceJob->setDevicePixelRatio(devicePixelRatioF());
++    m_folderSequenceJob->setSequenceIndex(next);
++    qCDebug(DolphinDebug) << "dolphin-on-mac: information panel requests page" << next << "of" << m_item.url().toLocalFile();
++    connect(m_folderSequenceJob.data(), &KIO::PreviewJob::gotPreview, this, &InformationPanelContent::slotFolderSequencePreview);
++    connect(m_folderSequenceJob.data(), &KIO::PreviewJob::failed, this, [this]() {
++        // No further page: go on with the pages that exist.
++        m_folderSequenceWraparound = m_folderSequencePixmaps.size();
++        if (m_folderSequenceWraparound <= 1 && m_folderSequenceTimer) {
++            m_folderSequenceTimer->stop();
++        }
++    });
++}
++
++void InformationPanelContent::slotFolderSequencePreview(const KFileItem &item, const QPixmap &pixmap)
++{
++    if (item.url() != m_item.url()) {
++        return;
++    }
++    const float wraparound = m_folderSequenceJob ? m_folderSequenceJob->sequenceIndexWraparoundPoint() : -1.0f;
++    if (wraparound >= 1.0f) {
++        m_folderSequenceWraparound = static_cast<int>(wraparound);
++    }
++    m_folderSequencePixmaps.append(pixmap);
++    m_folderSequenceIndex = m_folderSequencePixmaps.size() - 1;
++    m_showingSequencePage = true;
++    showPreview(item, pixmap);
++    m_showingSequencePage = false;
++}
++
++void InformationPanelContent::hideEvent(QHideEvent *event)
++{
++    stopFolderSequence();
++    QWidget::hideEvent(event);
+ }
++#endif
+ 
+ void InformationPanelContent::markOutdatedPreview()
+ {
+diff --git a/src/panels/information/informationpanelcontent.h b/src/panels/information/informationpanelcontent.h
+index e305edd..c04ca14 100644
+--- a/src/panels/information/informationpanelcontent.h
++++ b/src/panels/information/informationpanelcontent.h
+@@ -78,6 +78,15 @@ public:
+      */
+     void setPreviewAutoPlay(bool autoPlay);
+ 
++#ifdef Q_OS_MACOS
++    /**
++     * dolphin-on-mac: whether the shown item is a hovered folder whose preview may step through its
++     * contents, as the folder icon in the view does. Set before showItem(); the setting
++     * InformationPanelSettings::folderPreviewSequence() decides whether it really happens.
++     */
++    void setFolderSequenceAllowed(bool allowed);
++#endif
++
+ Q_SIGNALS:
+     void urlActivated(const QUrl &url);
+     void configurationFinished();
+@@ -95,6 +104,9 @@ protected:
+     bool eventFilter(QObject *obj, QEvent *event) override;
+ 
+     bool event(QEvent *event) override;
++#ifdef Q_OS_MACOS
++    void hideEvent(QHideEvent *event) override;
++#endif
+ 
+ private Q_SLOTS:
+     /**
+@@ -117,6 +129,12 @@ private Q_SLOTS:
+ 
+     void slotHasVideoChanged(bool hasVideo);
+ 
++#ifdef Q_OS_MACOS
++    /** dolphin-on-mac: shows the next page of the folder preview. */
++    void slotFolderSequenceTimeout();
++    void slotFolderSequencePreview(const KFileItem &item, const QPixmap &pixmap);
++#endif
++
+ private:
+     /**
+      * Sets the text for the label \a m_nameLabel and assures that the
+@@ -139,12 +157,28 @@ private:
+ 
+     bool gestureEvent(QGestureEvent *event);
+ 
++#ifdef Q_OS_MACOS
++    /** dolphin-on-mac: starts stepping through the folder preview if the base preview allows it. */
++    void startFolderSequence();
++    void stopFolderSequence();
++#endif
++
+ private:
+     KFileItem m_item;
+ 
+     QPointer<KIO::PreviewJob> m_previewJob;
+     QTimer *m_outdatedPreviewTimer;
+ 
++#ifdef Q_OS_MACOS
++    bool m_folderSequenceAllowed = false;
++    bool m_showingSequencePage = false;
++    QTimer *m_folderSequenceTimer = nullptr;
++    QPointer<KIO::PreviewJob> m_folderSequenceJob;
++    QVector<QPixmap> m_folderSequencePixmaps; // index 0 is the base preview
++    int m_folderSequenceIndex = 0;
++    int m_folderSequenceWraparound = -1; // number of pages, once known
++#endif
++
+     PixmapViewer *m_preview;
+     MediaWidget *m_mediaWidget;
+     QTextEdit *m_nameLabel;
 diff --git a/src/panels/terminal/terminalpanel.cpp b/src/panels/terminal/terminalpanel.cpp
 index 5577334..bc90540 100644
 --- a/src/panels/terminal/terminalpanel.cpp
@@ -1650,6 +1921,87 @@ index 34ac768..ebab863 100644
      m_pages.append(panelPage);
  #endif
  
+diff --git a/src/settings/interface/panelsettingspage.cpp b/src/settings/interface/panelsettingspage.cpp
+index c564e97..84f081d 100644
+--- a/src/settings/interface/panelsettingspage.cpp
++++ b/src/settings/interface/panelsettingspage.cpp
+@@ -41,6 +41,10 @@ PanelSettingsPage::PanelSettingsPage(QWidget *parent)
+     m_showPreview = new QCheckBox(i18nc("@option:check", "Show previews"), this);
+     m_autoPlayMedia = new QCheckBox(i18nc("@option:check", "Auto-play media files"), this);
+     m_showHovered = new QCheckBox(i18nc("@option:check", "Show item on hover"), this);
++#ifdef Q_OS_MACOS
++    // dolphin-on-mac: the preview of a hovered folder steps through its contents.
++    m_folderSequence = new QCheckBox(i18nc("@option:check", "Step through folder contents on hover"), this);
++#endif
+     m_dateFormatLong = new QRadioButton(i18nc("@option:check", "Use &long date, for example '%1'", m_longDateTime), this);
+     m_dateFormatShort = new QRadioButton(i18nc("@option:check", "Use &condensed date, for example '%1'", m_shortDateTime), this);
+ 
+@@ -50,6 +54,9 @@ PanelSettingsPage::PanelSettingsPage(QWidget *parent)
+ 
+     topLayout->addRow(i18nc("@label:checkbox", "Information Panel:"), m_showPreview);
+     topLayout->addRow(QString(), m_autoPlayMedia);
++#ifdef Q_OS_MACOS
++    topLayout->addRow(QString(), m_folderSequence);
++#endif
+     topLayout->addRow(QString(), m_showHovered);
+     topLayout->addRow(QString(), m_dateFormatLong);
+     topLayout->addRow(QString(), m_dateFormatShort);
+@@ -66,6 +73,10 @@ PanelSettingsPage::PanelSettingsPage(QWidget *parent)
+     connect(m_showPreview, &QCheckBox::toggled, this, &PanelSettingsPage::changed);
+     connect(m_showPreview, &QCheckBox::toggled, this, &PanelSettingsPage::showPreviewToggled);
+     connect(m_autoPlayMedia, &QCheckBox::toggled, this, &PanelSettingsPage::changed);
++#ifdef Q_OS_MACOS
++    connect(m_folderSequence, &QCheckBox::toggled, this, &PanelSettingsPage::changed);
++    connect(m_showHovered, &QCheckBox::toggled, this, &PanelSettingsPage::showPreviewToggled);
++#endif
+     connect(m_showHovered, &QCheckBox::toggled, this, &PanelSettingsPage::changed);
+     connect(m_dateFormatLong, &QRadioButton::toggled, this, &PanelSettingsPage::changed);
+     connect(m_dateFormatShort, &QRadioButton::toggled, this, &PanelSettingsPage::changed);
+@@ -80,6 +91,9 @@ void PanelSettingsPage::applySettings()
+     InformationPanelSettings *settings = InformationPanelSettings::self();
+     settings->setPreviewsShown(m_showPreview->isChecked());
+     settings->setPreviewsAutoPlay(m_autoPlayMedia->isChecked());
++#ifdef Q_OS_MACOS
++    settings->setFolderPreviewSequence(m_folderSequence->isChecked());
++#endif
+     settings->setShowHovered(m_showHovered->isChecked());
+     settings->setDateFormat(m_dateFormatShort->isChecked());
+     settings->save();
+@@ -98,6 +112,10 @@ void PanelSettingsPage::loadSettings()
+     m_showPreview->setChecked(InformationPanelSettings::previewsShown());
+     m_autoPlayMedia->setChecked(InformationPanelSettings::previewsAutoPlay());
+     m_autoPlayMedia->setEnabled(InformationPanelSettings::previewsShown());
++#ifdef Q_OS_MACOS
++    m_folderSequence->setChecked(InformationPanelSettings::folderPreviewSequence());
++    m_folderSequence->setEnabled(InformationPanelSettings::previewsShown() && InformationPanelSettings::showHovered());
++#endif
+     m_showHovered->setChecked(InformationPanelSettings::showHovered());
+     m_dateFormatLong->setChecked(!InformationPanelSettings::dateFormat());
+     m_dateFormatShort->setChecked(InformationPanelSettings::dateFormat());
+@@ -107,6 +125,9 @@ void PanelSettingsPage::showPreviewToggled()
+ {
+     const bool checked = m_showPreview->isChecked();
+     m_autoPlayMedia->setEnabled(checked);
++#ifdef Q_OS_MACOS
++    m_folderSequence->setEnabled(checked && m_showHovered->isChecked());
++#endif
+ }
+ 
+ #include "moc_panelsettingspage.cpp"
+diff --git a/src/settings/interface/panelsettingspage.h b/src/settings/interface/panelsettingspage.h
+index b2d0265..68e8b0e 100644
+--- a/src/settings/interface/panelsettingspage.h
++++ b/src/settings/interface/panelsettingspage.h
+@@ -36,6 +36,9 @@ private:
+ private:
+     QCheckBox *m_showPreview;
+     QCheckBox *m_autoPlayMedia;
++#ifdef Q_OS_MACOS
++    QCheckBox *m_folderSequence = nullptr;
++#endif
+     QCheckBox *m_showHovered;
+     QRadioButton *m_dateFormatLong;
+     QRadioButton *m_dateFormatShort;
 diff --git a/src/settings/interface/previewssettingspage.cpp b/src/settings/interface/previewssettingspage.cpp
 index df10961..08fdf85 100644
 --- a/src/settings/interface/previewssettingspage.cpp
