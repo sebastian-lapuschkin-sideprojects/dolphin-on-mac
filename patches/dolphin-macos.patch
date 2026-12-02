@@ -400,6 +400,130 @@ index 50e944f..01c1453 100644
      /**
       * Refreshes the views of the main window by recreating them according to
       * the given Dolphin settings.
+diff --git a/src/dolphintabwidget.cpp b/src/dolphintabwidget.cpp
+index 7fbf10b..e6585c8 100644
+--- a/src/dolphintabwidget.cpp
++++ b/src/dolphintabwidget.cpp
+@@ -10,6 +10,10 @@
+ #include "dolphintabbar.h"
+ #include "dolphinviewcontainer.h"
+ #include "views/draganddrophelper.h"
++#ifdef Q_OS_MACOS
++#include "dolphindebug.h"
++#include "kitemviews/private/macfoldericons.h"
++#endif
+ 
+ #include <KAcceleratorManager>
+ #include <KConfigGroup>
+@@ -41,6 +45,11 @@ DolphinTabWidget::DolphinTabWidget(DolphinNavigatorsWidgetAction *navigatorsWidg
+     connect(tabBar, &DolphinTabBar::tabRenamed, this, &DolphinTabWidget::renameTab);
+ 
+     setTabBar(tabBar);
++#ifdef Q_OS_MACOS
++    // dolphin-on-mac: the window is shown only after the session restore, so the restored tabs get
++    // their URLs while the tab bar is hidden and their icons stay pending. Resolve them on show.
++    tabBar->installEventFilter(this);
++#endif
+     setDocumentMode(true);
+     setElideMode(Qt::ElideRight);
+     setUsesScrollButtons(true);
+@@ -455,9 +464,7 @@ void DolphinTabWidget::tabUrlChanged(const QUrl &url)
+         updateTabName(index);
+         tabBar()->setTabToolTip(index, url.toDisplayString(QUrl::PreferLocalFile));
+         if (tabBar()->isVisible()) {
+-            // ensure the path url ends with a slash to have proper folder icon for remote folders
+-            const QUrl pathUrl = QUrl(url.adjusted(QUrl::StripTrailingSlash).toString(QUrl::FullyEncoded).append("/"));
+-            tabBar()->setTabIcon(index, QIcon::fromTheme(KIO::iconNameForUrl(pathUrl)));
++            tabBar()->setTabIcon(index, tabIconForUrl(url));
+         } else {
+             // Mark as dirty, actually load once the tab bar actually gets shown
+             tabBar()->setTabIcon(index, QIcon());
+@@ -505,23 +512,48 @@ void DolphinTabWidget::tabInserted(int index)
+     QTabWidget::tabInserted(index);
+ 
+     if (tabBar()->isVisible()) {
+-        // Resolve all pending tab icons
+-        for (int i = 0; i < count(); ++i) {
+-            const QUrl url = tabPageAt(i)->activeViewContainer()->url();
+-            if (tabBar()->tabIcon(i).isNull()) {
+-                // ensure the path url ends with a slash to have proper folder icon for remote folders
+-                const QUrl pathUrl = QUrl(url.adjusted(QUrl::StripTrailingSlash).toString(QUrl::FullyEncoded).append("/"));
+-                tabBar()->setTabIcon(i, QIcon::fromTheme(KIO::iconNameForUrl(pathUrl)));
+-            }
+-            if (tabBar()->tabToolTip(i).isEmpty()) {
+-                tabBar()->setTabToolTip(i, url.toDisplayString(QUrl::PreferLocalFile));
+-            }
+-        }
++        resolvePendingTabIcons();
+     }
+ 
+     Q_EMIT tabCountChanged(count());
+ }
+ 
++void DolphinTabWidget::resolvePendingTabIcons()
++{
++    for (int i = 0; i < count(); ++i) {
++        const QUrl url = tabPageAt(i)->activeViewContainer()->url();
++        if (tabBar()->tabIcon(i).isNull()) {
++            tabBar()->setTabIcon(i, tabIconForUrl(url));
++#ifdef Q_OS_MACOS
++            qCDebug(DolphinDebug) << "dolphin-on-mac: tab" << i << "got its icon for" << url.toDisplayString(QUrl::PreferLocalFile);
++#endif
++        }
++        if (tabBar()->tabToolTip(i).isEmpty()) {
++            tabBar()->setTabToolTip(i, url.toDisplayString(QUrl::PreferLocalFile));
++        }
++    }
++}
++
++QIcon DolphinTabWidget::tabIconForUrl(const QUrl &url)
++{
++    // ensure the path url ends with a slash to have proper folder icon for remote folders
++    const QUrl pathUrl = QUrl(url.adjusted(QUrl::StripTrailingSlash).toString(QUrl::FullyEncoded).append("/"));
++#ifdef Q_OS_MACOS
++    // dolphin-on-mac: filled folders in the tabs, see macfoldericons.h.
++    return DolphinMac::themeIcon(KIO::iconNameForUrl(pathUrl));
++#else
++    return QIcon::fromTheme(KIO::iconNameForUrl(pathUrl));
++#endif
++}
++
++bool DolphinTabWidget::eventFilter(QObject *watched, QEvent *event)
++{
++    if (watched == tabBar() && event->type() == QEvent::Show) {
++        resolvePendingTabIcons();
++    }
++    return QTabWidget::eventFilter(watched, event);
++}
++
+ void DolphinTabWidget::tabRemoved(int index)
+ {
+     QTabWidget::tabRemoved(index);
+diff --git a/src/dolphintabwidget.h b/src/dolphintabwidget.h
+index 5d3e84c..fdd0178 100644
+--- a/src/dolphintabwidget.h
++++ b/src/dolphintabwidget.h
+@@ -242,8 +242,20 @@ private Q_SLOTS:
+ protected:
+     void tabInserted(int index) override;
+     void tabRemoved(int index) override;
++    bool eventFilter(QObject *watched, QEvent *event) override;
+ 
+ private:
++    /**
++     * Sets the icon and tool tip of every tab that has none yet. Tabs that get their URL while the
++     * tab bar is hidden are left without an icon until then.
++     */
++    void resolvePendingTabIcons();
++
++    /**
++     * @return the icon for a tab that shows @p url.
++     */
++    static QIcon tabIconForUrl(const QUrl &url);
++
+     /**
+      * @param tabPage The tab page to get the name of
+      * @return The name of the tab page
 diff --git a/src/dolphinui.rc b/src/dolphinui.rc
 index 395436d..835725d 100644
 --- a/src/dolphinui.rc
@@ -746,6 +870,101 @@ index 5ff1be1..d1dab7b 100644
          if (isSelected != wasSelected) {
              QAccessibleEvent accessibleSelectionChangedEvent(this, QAccessible::SelectionAdd);
              accessibleSelectionChangedEvent.setChild(index);
+diff --git a/src/kitemviews/kstandarditemlistwidget.cpp b/src/kitemviews/kstandarditemlistwidget.cpp
+index ddd3fe0..5420dc2 100644
+--- a/src/kitemviews/kstandarditemlistwidget.cpp
++++ b/src/kitemviews/kstandarditemlistwidget.cpp
+@@ -11,6 +11,9 @@
+ #include "private/kfileitemclipboard.h"
+ #include "private/kitemlistroleeditor.h"
+ #include "private/kitemviewsutils.h"
++#ifdef Q_OS_MACOS
++#include "private/macfoldericons.h"
++#endif
+ #include "private/kpixmapmodifier.h"
+ 
+ #include <KIconEffect>
+@@ -1757,6 +1760,12 @@ QPixmap KStandardItemListWidget::pixmapForIcon(const QString &name, const QSize
+             icon = QIcon(name);
+         }
+         if (!icon.isNull()) {
++#ifdef Q_OS_MACOS
++            // dolphin-on-mac: filled folders at small sizes, see macfoldericons.h.
++            if (DolphinMac::isFolderIconName(name) && iconHeight < 32) {
++                pixmap = DolphinMac::filledFolderPixmap(icon, qRound(iconHeight * dpr), mode);
++            } else
++#endif
+             pixmap = icon.pixmap(iconSize, dpr, mode);
+         }
+         if (pixmap.isNull()) {
+diff --git a/src/kitemviews/private/macfoldericons.h b/src/kitemviews/private/macfoldericons.h
+new file mode 100644
+index 0000000..4106b4a
+--- /dev/null
++++ b/src/kitemviews/private/macfoldericons.h
+@@ -0,0 +1,62 @@
++/*
++ * SPDX-FileCopyrightText: 2026 Sebastian Lapuschkin
++ *
++ * SPDX-License-Identifier: GPL-2.0-or-later
++ */
++
++#ifndef MACFOLDERICONS_H
++#define MACFOLDERICONS_H
++
++#include <QIcon>
++#include <QPixmap>
++#include <QString>
++
++#include <algorithm>
++
++/**
++ * dolphin-on-mac: Breeze draws folders at 16, 22 and 24 pixels as monochrome outlines and uses its
++ * filled, coloured folders only from 32 pixels on; on a Retina display, Qt picks the outline also for
++ * 16 points at scale 2. These helpers render folder icons below 32 points from the filled artwork at
++ * 32 device pixels or more and scale them down where needed, so folders in the details view and in
++ * the tabs look like the folders in the icon and compact views. Other icons are not affected.
++ */
++namespace DolphinMac
++{
++/** Folder icons only: "folder", "folder-<colour or kind>", the home and desktop folders and the MIME type icon. */
++inline bool isFolderIconName(const QString &name)
++{
++    return name == QLatin1String("folder") || name.startsWith(QLatin1String("folder-")) || name == QLatin1String("user-home")
++        || name == QLatin1String("user-desktop") || name == QLatin1String("inode-directory");
++}
++
++/** Returns a pixmap of @p deviceSize device pixels, rendered from the icon at 32 pixels or more. */
++inline QPixmap filledFolderPixmap(const QIcon &icon, int deviceSize, QIcon::Mode mode = QIcon::Normal)
++{
++    const int renderSize = std::max(deviceSize, 32);
++    QPixmap pixmap = icon.pixmap(QSize(renderSize, renderSize), 1.0, mode);
++    if (!pixmap.isNull() && pixmap.width() != deviceSize) {
++        pixmap = pixmap.scaled(deviceSize, deviceSize, Qt::KeepAspectRatio, Qt::SmoothTransformation);
++    }
++    return pixmap;
++}
++
++/** Like QIcon::fromTheme(), but folder icons use the filled artwork at small sizes too. */
++inline QIcon themeIcon(const QString &name)
++{
++    const QIcon icon = QIcon::fromTheme(name);
++    if (icon.isNull() || !isFolderIconName(name)) {
++        return icon;
++    }
++    QIcon filled;
++    for (const int size : {16, 22, 24, 32}) {
++        for (const qreal scale : {1.0, 2.0}) {
++            QPixmap pixmap = filledFolderPixmap(icon, qRound(size * scale));
++            pixmap.setDevicePixelRatio(scale);
++            filled.addPixmap(pixmap);
++        }
++    }
++    return filled;
++}
++}
++
++#endif
 diff --git a/src/macbuildinfo.h b/src/macbuildinfo.h
 new file mode 100644
 index 0000000..74ded27
