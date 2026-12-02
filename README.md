@@ -87,7 +87,7 @@ Cmd+Shift+. shows and hides hidden files, as in Finder, and Option+. does the sa
 
 ### Windows and the Dock
 
-Dolphin reopens the folders and tabs of the last session when it starts, as set in *Settings › Configure Dolphin › Startup*. Right-click the Dock icon and choose *New Window* to open another Dolphin window. *File › New Window* and *Open in New Window* open their windows in the same app as well, so all windows share one Dock icon. Files can be dragged between Dolphin and Finder in both directions; when you drop files into Dolphin, it asks whether to copy, move or link them.
+Dolphin reopens the folders and tabs of the last session when it starts, as set in *Dolphin › Preferences… › Interface › Folders & Tabs › Show on startup*. On the Mac, Qt moves *Configure Dolphin…* from the *Settings* menu to the application menu, where it is called *Preferences…* (Cmd+,). Right-click the Dock icon and choose *New Window* to open another Dolphin window. *File › New Window* and *Open in New Window* open their windows in the same app as well, so all windows share one Dock icon. Files can be dragged between Dolphin and Finder in both directions; when you drop files into Dolphin, it asks whether to copy, move or link them.
 
 ### Privacy prompts
 
@@ -99,7 +99,7 @@ Move to Trash (Cmd+Backspace, as in Finder) works, but KDE keeps its own trash i
 
 ### Help texts
 
-*Help › What's This* (Shift+F1) explains the part of the window you click next. Where these texts describe Linux behaviour, this build adapts them to the Mac: the terminal panel, the Places panel, the search bar, the Trash, hidden files and the shortcuts for Cut, Copy and Paste. The adapted passages are in English, also when Dolphin runs in another language.
+*Help › What's This?* (Shift+F1) explains the part of the window you click next. Where these texts describe Linux behaviour, this build adapts them to the Mac: the terminal panel, the Places panel, the search bar, the Trash, hidden files and the shortcuts for Cut, Copy and Paste. The adapted passages are in English, also when Dolphin runs in another language.
 
 ### About this build
 
