@@ -738,7 +738,7 @@ index 5ab1ee5..f989a05 100644
      /**
       * If we want announceCurrentItem() to always announce the current item, we must be aware if this is equal to the previous current item, because
 diff --git a/src/kitemviews/kfileitemmodelrolesupdater.cpp b/src/kitemviews/kfileitemmodelrolesupdater.cpp
-index 6f86e1b..c906223 100644
+index 6f86e1b..385660e 100644
 --- a/src/kitemviews/kfileitemmodelrolesupdater.cpp
 +++ b/src/kitemviews/kfileitemmodelrolesupdater.cpp
 @@ -5,6 +5,7 @@
@@ -758,6 +758,26 @@ index 6f86e1b..c906223 100644
  
      connect(m_model, &KFileItemModel::itemsInserted, this, &KFileItemModelRolesUpdater::slotItemsInserted);
      connect(m_model, &KFileItemModel::itemsRemoved, this, &KFileItemModelRolesUpdater::slotItemsRemoved);
+@@ -573,7 +574,19 @@ void KFileItemModelRolesUpdater::slotGotPreview(const KFileItem &item, const QPi
+ 
+     QHash<QByteArray, QVariant> data = rolesData(item, index);
+     data.insert("iconPixmap", transformPreviewPixmap(pixmap));
++#ifdef Q_OS_MACOS
++    // dolphin-on-mac: a preview job that has already emitted finished() can still deliver a preview
++    // from its asynchronous decoding. By then m_previewJob is null (or already its successor), and
++    // dereferencing it crashed while many files were being copied into the open folder. Ask the job
++    // that sent this preview instead.
++    const auto *previewJob = qobject_cast<const KIO::PreviewJob *>(sender());
++    if (!previewJob) {
++        previewJob = m_previewJob;
++    }
++    data.insert("supportsSequencing", previewJob ? previewJob->handlesSequences() : false);
++#else
+     data.insert("supportsSequencing", m_previewJob->handlesSequences());
++#endif
+ 
+     setModelData(index, data);
+     Q_EMIT previewJobFinished(); // For unit testing
 diff --git a/src/kitemviews/kitemlistcontainer.cpp b/src/kitemviews/kitemlistcontainer.cpp
 index b221ca5..bb67d09 100644
 --- a/src/kitemviews/kitemlistcontainer.cpp
@@ -1034,7 +1054,7 @@ index 0000000..74ded27
 +
 +#endif
 diff --git a/src/main.cpp b/src/main.cpp
-index 3c89f98..ee10a8e 100644
+index 3c89f98..d8639f7 100644
 --- a/src/main.cpp
 +++ b/src/main.cpp
 @@ -19,6 +19,9 @@
@@ -1060,11 +1080,15 @@ index 3c89f98..ee10a8e 100644
  #include <QCommandLineParser>
  #include <QDBusConnection>
  #include <QDBusConnectionInterface>
-@@ -50,6 +57,45 @@
+@@ -50,6 +57,179 @@
  
  constexpr auto dolphinTranslationDomain{"dolphin"};
  
 +#ifdef Q_OS_MACOS
++#include <QAction>
++#include <QActionEvent>
++#include <QIconEngine>
++#include <QMenuBar>
 +#include <QTranslator>
 +
 +namespace
@@ -1100,13 +1124,153 @@ index 3c89f98..ee10a8e 100644
 +        return QStringLiteral("Settings…");
 +    }
 +};
++
++/**
++ * dolphin-on-mac: Qt's Cocoa menus turn a menu icon into an NSImage with one bitmap for every size
++ * that QIcon::availableSizes() lists. For KDE theme icons these are seven sizes up to 256×256
++ * (512×512 pixels on Retina screens), each rendered from SVG, for every item of the menu bar, and
++ * again whenever an item changes. At startup that took about a quarter of a second. This engine
++ * passes everything through to the original icon but lists no sizes, like Qt's own SVG icon
++ * engine, so the menu renders each icon once, at the size it shows.
++ */
++class MacMenuIconEngine : public QIconEngine
++{
++public:
++    explicit MacMenuIconEngine(const QIcon &icon)
++        : m_icon(icon)
++    {
++    }
++
++    void paint(QPainter *painter, const QRect &rect, QIcon::Mode mode, QIcon::State state) override
++    {
++        m_icon.paint(painter, rect, Qt::AlignCenter, mode, state);
++    }
++
++    QSize actualSize(const QSize &size, QIcon::Mode mode, QIcon::State state) override
++    {
++        return m_icon.actualSize(size, mode, state);
++    }
++
++    QPixmap pixmap(const QSize &size, QIcon::Mode mode, QIcon::State state) override
++    {
++        return m_icon.pixmap(size, 1.0, mode, state);
++    }
++
++    QPixmap scaledPixmap(const QSize &size, QIcon::Mode mode, QIcon::State state, qreal scale) override
++    {
++        return m_icon.pixmap(size, scale, mode, state);
++    }
++
++    QList<QSize> availableSizes(QIcon::Mode mode, QIcon::State state) override
++    {
++        Q_UNUSED(mode)
++        Q_UNUSED(state)
++        return {};
++    }
++
++    QString iconName() override
++    {
++        return m_icon.name();
++    }
++
++    bool isNull() override
++    {
++        return m_icon.isNull();
++    }
++
++    QString key() const override
++    {
++        return QStringLiteral("DolphinMacMenuIconEngine");
++    }
++
++    QIconEngine *clone() const override
++    {
++        return new MacMenuIconEngine(m_icon);
++    }
++
++private:
++    const QIcon m_icon;
++};
++
++/**
++ * dolphin-on-mac: gives the actions of native menus (menu bar and Dock menu) a MacMenuIconEngine
++ * icon before Qt converts it. As an application event filter it sees ActionAdded and
++ * ActionChanged before the menu does. A submenu that is attached to a native menu gets its
++ * existing actions converted without such events, so its actions are handled when it is added.
++ */
++class MacNativeMenuIconFilter : public QObject
++{
++public:
++    using QObject::QObject;
++
++protected:
++    bool eventFilter(QObject *watched, QEvent *event) override
++    {
++        if (event->type() == QEvent::ActionAdded || event->type() == QEvent::ActionChanged) {
++            QAction *action = static_cast<QActionEvent *>(event)->action();
++            bool nativeMenu = false;
++            if (auto *menu = qobject_cast<QMenu *>(watched)) {
++                nativeMenu = menu->platformMenu() != nullptr;
++            } else if (auto *menuBar = qobject_cast<QMenuBar *>(watched)) {
++                nativeMenu = menuBar->isNativeMenuBar();
++            }
++            if (nativeMenu && action) {
++                useMenuIcon(action);
++                if (action->menu()) {
++                    useMenuIcons(action->menu(), 0);
++                }
++            }
++        }
++        return QObject::eventFilter(watched, event);
++    }
++
++private:
++    static void useMenuIcon(QAction *action)
++    {
++        if (!action->isIconVisibleInMenu()) {
++            return;
++        }
++        const QIcon icon = action->icon();
++        // An icon without listed sizes is cheap to convert already (or wrapped before).
++        if (icon.isNull() || icon.availableSizes().isEmpty()) {
++            return;
++        }
++        QIcon menuIcon(new MacMenuIconEngine(icon));
++        menuIcon.setIsMask(icon.isMask());
++        action->setIcon(menuIcon);
++    }
++
++    static void useMenuIcons(QMenu *menu, int depth)
++    {
++        if (depth > 8) {
++            return;
++        }
++        const QList<QAction *> actions = menu->actions();
++        for (QAction *action : actions) {
++            useMenuIcon(action);
++            if (action->menu()) {
++                useMenuIcons(action->menu(), depth + 1);
++            }
++        }
++    }
++};
 +}
 +#endif
 +
  int main(int argc, char **argv)
  {
  #ifndef Q_OS_WIN
-@@ -90,7 +136,35 @@ int main(int argc, char **argv)
+@@ -74,6 +254,9 @@ int main(int argc, char **argv)
+ 
+     QApplication app(argc, argv);
+     app.setWindowIcon(QIcon::fromTheme(QStringLiteral("org.kde.dolphin"), app.windowIcon()));
++#ifdef Q_OS_MACOS
++    app.installEventFilter(new MacNativeMenuIconFilter(&app));
++#endif
+ 
+ #if HAVE_STYLE_MANAGER
+     /**
+@@ -90,7 +273,35 @@ int main(int argc, char **argv)
  #endif
  #endif
  
@@ -1142,7 +1306,7 @@ index 3c89f98..ee10a8e 100644
  
      KAboutData aboutData(QStringLiteral("dolphin"),
                           i18n("Dolphin"),
-@@ -126,6 +200,15 @@ int main(int argc, char **argv)
+@@ -126,6 +337,15 @@ int main(int argc, char **argv)
      aboutData.addAuthor(i18nc("@info:credit", "Max Blazejak"), i18nc("@info:credit", "Developer"), QStringLiteral("m43ksrocks@gmail.com"));
      aboutData.addAuthor(i18nc("@info:credit", "Michael Austin"), i18nc("@info:credit", "Documentation"), QStringLiteral("tuxedup@users.sourceforge.net"));
  
@@ -1158,7 +1322,7 @@ index 3c89f98..ee10a8e 100644
      KAboutData::setApplicationData(aboutData);
      KCrash::initialize();
  
-@@ -224,7 +307,9 @@ int main(int argc, char **argv)
+@@ -224,7 +444,9 @@ int main(int argc, char **argv)
          mainWindow->openDirectories(urls, splitView);
      }
  
@@ -1168,7 +1332,7 @@ index 3c89f98..ee10a8e 100644
  
      // Allow starting Dolphin on a system that is not running DBus:
      KDBusService::StartupOptions serviceOptions = KDBusService::Multiple;
-@@ -246,9 +331,17 @@ int main(int argc, char **argv)
+@@ -246,9 +468,17 @@ int main(int argc, char **argv)
      // 3. There is a session available to restore
      if (app.isSessionRestored() || GeneralSettings::rememberOpenedTabs()) {
          // Get saved state data for the last-closed Dolphin instance
@@ -1187,7 +1351,7 @@ index 3c89f98..ee10a8e 100644
              const QString className = KXmlGuiWindow::classNameOfToplevel(1);
              if (className == QLatin1String("DolphinMainWindow")) {
                  mainWindow->restore(1);
-@@ -271,13 +364,21 @@ int main(int argc, char **argv)
+@@ -271,13 +501,21 @@ int main(int argc, char **argv)
          mainWindow->openDirectories(urls, splitView);
      }
  
@@ -1704,6 +1868,35 @@ index e305edd..c04ca14 100644
      PixmapViewer *m_preview;
      MediaWidget *m_mediaWidget;
      QTextEdit *m_nameLabel;
+diff --git a/src/panels/information/pixmapviewer.cpp b/src/panels/information/pixmapviewer.cpp
+index 4f3f9e8..bf94b31 100644
+--- a/src/panels/information/pixmapviewer.cpp
++++ b/src/panels/information/pixmapviewer.cpp
+@@ -126,6 +126,24 @@ void PixmapViewer::stopAnimatedImage()
+ 
+ bool PixmapViewer::isAnimatedMimeType(const QString &mimeType)
+ {
++#ifdef Q_OS_MACOS
++    // dolphin-on-mac: QImageReader::imageFormatsForMimeType() loads every image format plugin (31
++    // plugins with their libraries) before it compares MIME types. The information panel asks this
++    // for the shown folder at startup, which took up to several hundred milliseconds. Image plugins
++    // claim image/* types and the few types below, so for all other types the answer is "no"
++    // without asking the plugins.
++    static const QStringList nonImageTypesOfImagePlugins = {
++        QStringLiteral("application/x-navi-animation"),
++        QStringLiteral("application/x-ifflimage"),
++        QStringLiteral("application/x-krita"),
++        QStringLiteral("application/x-kritapimage"),
++        QStringLiteral("video/mj2"),
++        QStringLiteral("video/x-mng"),
++    };
++    if (!mimeType.startsWith(QLatin1String("image/")) && !nonImageTypesOfImagePlugins.contains(mimeType)) {
++        return false;
++    }
++#endif
+     const QList<QByteArray> imageFormats = QImageReader::imageFormatsForMimeType(mimeType.toUtf8());
+     return std::any_of(imageFormats.begin(), imageFormats.end(), [](const QByteArray &format) {
+         return QMovie::supportedFormats().contains(format);
 diff --git a/src/panels/terminal/terminalpanel.cpp b/src/panels/terminal/terminalpanel.cpp
 index 5577334..bc90540 100644
 --- a/src/panels/terminal/terminalpanel.cpp
